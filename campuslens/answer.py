@@ -59,7 +59,7 @@ class RuntimeConfig:
     temperature: float = 0.0
     seed: int = 42
     num_ctx: int | None = None  # None = dynamic from model + available RAM
-    num_predict: int = -1       # -1 = natural completion without artificial token cutoff
+    num_predict: int = 1536     # Generous ceiling to prevent 180s runaway JSON loops
     stall_timeout_s: float = 45.0
     deadline_s: float | None = 180.0
     connect_timeout_s: float = 3.0
@@ -137,7 +137,9 @@ def check_ollama_ready(
 
 
 def _has_repetition_loop(text: str) -> bool:
-    """Detect consecutive degenerate repetition loops (same 32+ char block repeated 3x back-to-back)."""
+    """Detect consecutive degenerate repetition loops or runaway repeated claim blocks."""
+    if text.count('"refs"') >= 12:
+        return True
     if len(text) < 160:
         return False
     for span in range(24, 97):
@@ -212,15 +214,47 @@ def _call_ollama_chat(
 
 
 def _extract_numbers_and_codes(text: str) -> tuple[set[str], set[str]]:
-    """Extract numeric tokens and uppercase course-like codes from text."""
-    numbers = set(re.findall(r"\b\d+(?:\.\d+)?\b", text))
+    """Extract normalized numeric values (so '08' == '8') and uppercase course-like codes."""
+    raw_nums = re.findall(r"\b\d+(?:\.\d+)?\b", text)
+    numbers: set[str] = set()
+    for n in raw_nums:
+        try:
+            f = float(n)
+            numbers.add(str(int(f)) if f.is_integer() else str(f))
+        except ValueError:
+            numbers.add(n)
     codes = set(re.findall(r"\b[A-Z]{2,6}[-_]?\d{2,5}[A-Z]?\b", text))
     return numbers, codes
+
+
+def _normalize_claim_item(item: Any) -> tuple[str, list[Any]] | None:
+    """Normalize minor LLM JSON key variants into (claim_text, refs) without relaxing grounding."""
+    if not isinstance(item, dict):
+        return None
+    text_val = None
+    for tk in ("text", "claim", "answer", "statement"):
+        if tk in item and isinstance(item[tk], str):
+            text_val = item[tk].strip()
+            break
+    if not text_val:
+        return None
+
+    refs_val: list[Any] | None = None
+    for rk in ("refs", "references", "citations", "evidence"):
+        if rk in item and isinstance(item[rk], list):
+            refs_val = item[rk]
+            break
+    if refs_val is None and "id" in item and "quote" in item:
+        refs_val = [{"id": item["id"], "quote": item["quote"]}]
+    if not refs_val:
+        return None
+    return text_val, refs_val
 
 
 def _validate_and_ground_response(
     raw_content: str,
     evidence_map: dict[str, dict[str, Any]],
+    question: str = "",
 ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], str, str, str]:
     """
     Validate model JSON against strict schema and verify quotes, IDs, numbers, and codes.
@@ -262,25 +296,15 @@ def _validate_and_ground_response(
     citations_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     warnings: list[str] = []
 
+    norm_q_cmp = normalize_text(question).rstrip("?.! ").lower() if question else ""
     for idx, item in enumerate(raw_claims):
-        if not isinstance(item, dict):
+        normed = _normalize_claim_item(item)
+        if normed is None:
             warnings.append(f"Claim {idx + 1} suppressed: invalid claim schema.")
             continue
-        # Normalize minor key variants from small models while rejecting arbitrary extra fields
-        if set(item.keys()) == {"text", "refs"}:
-            claim_text = str(item.get("text", "")).strip()
-            refs = item.get("refs")
-        elif "claim" in item and "refs" in item and set(item.keys()).issubset({"claim", "refs"}):
-            claim_text = str(item.get("claim", "")).strip()
-            refs = item.get("refs")
-        elif "text" in item and "id" in item and "quote" in item and set(item.keys()).issubset({"text", "id", "quote"}):
-            claim_text = str(item.get("text", "")).strip()
-            refs = [{"id": item["id"], "quote": item["quote"]}]
-        else:
-            warnings.append(f"Claim {idx + 1} suppressed: invalid claim schema.")
-            continue
-        if not claim_text or not isinstance(refs, list) or not refs:
-            warnings.append(f"Claim {idx + 1} suppressed: empty text or missing refs.")
+        claim_text, refs = normed
+        if norm_q_cmp and normalize_text(claim_text).rstrip("?.! ").lower() == norm_q_cmp:
+            warnings.append(f"Claim {idx + 1} suppressed: echoed question text.")
             continue
 
         claim_valid_refs: list[dict[str, Any]] = []
@@ -593,7 +617,7 @@ def answer(
     stop_reason = str(raw_resp.get("done_reason", "") or ("stop" if raw_resp.get("done") else ""))
 
     status, claims, citations, clarification, warning, error_code = _validate_and_ground_response(
-        raw_content, evidence_map
+        raw_content, evidence_map, question=search_res.normalized_query
     )
 
     # Controlled continuation / multi-stage synthesis if sub-questions were missed

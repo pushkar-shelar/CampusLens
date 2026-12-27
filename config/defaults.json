@@ -6,7 +6,7 @@
       "temperature": 0,
       "seed": 42,
       "num_ctx": null,
-      "num_predict": -1
+      "num_predict": 1536
     },
     "stall_timeout_s": 45,
     "deadline_s": 180,
