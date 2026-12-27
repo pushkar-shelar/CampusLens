@@ -45,6 +45,10 @@ class InferenceConfigError(ValueError):
 class GenerationStalledError(RuntimeError):
     """Raised when streaming generation stalls or enters a repetition loop."""
 
+    def __init__(self, message: str, partial_content: str = "") -> None:
+        super().__init__(message)
+        self.partial_content = partial_content
+
 
 class GenerationCancelledError(RuntimeError):
     """Raised when user cancels an in-flight generation."""
@@ -200,7 +204,10 @@ def _call_ollama_chat(
                     chunks.append(piece)
                     joined = "".join(chunks)
                     if _has_repetition_loop(joined):
-                        raise GenerationStalledError("Repetition loop detected during generation; aborted.")
+                        raise GenerationStalledError(
+                            "Repetition loop detected during generation; aborted.",
+                            partial_content=joined,
+                        )
                 if obj.get("done"):
                     done_reason = str(obj.get("done_reason", "stop"))
                     break
@@ -394,6 +401,47 @@ def _validate_and_ground_response(
     return "answered", valid_claims, list(citations_by_key.values()), "", "; ".join(warnings), ""
 
 
+def _salvage_claims_from_partial_json(
+    partial: str,
+    evidence_map: dict[str, dict[str, Any]],
+    question: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
+    """Extract and strictly ground any complete claim objects emitted before a repetition loop."""
+    if not partial or '"claims"' not in partial:
+        return [], [], ""
+    decoder = json.JSONDecoder()
+    extracted: list[dict[str, Any]] = []
+    seen_texts: set[str] = set()
+    idx = partial.find("[", partial.find('"claims"'))
+    if idx == -1:
+        return [], [], ""
+    pos = idx + 1
+    n = len(partial)
+    while pos < n:
+        brace = partial.find("{", pos)
+        if brace == -1:
+            break
+        try:
+            obj, end_pos = decoder.raw_decode(partial, brace)
+            pos = end_pos
+            if isinstance(obj, dict):
+                normed = _normalize_claim_item(obj)
+                if normed and normed[0] not in seen_texts:
+                    seen_texts.add(normed[0])
+                    extracted.append(obj)
+        except json.JSONDecodeError:
+            pos = brace + 1
+    if not extracted:
+        return [], [], ""
+    synthetic = json.dumps({"status": "answered", "claims": extracted}, ensure_ascii=False)
+    st, claims, citations, _, warn, _ = _validate_and_ground_response(
+        synthetic, evidence_map, question=question
+    )
+    if st == "answered" and claims:
+        return claims, citations, warn
+    return [], [], ""
+
+
 def _compute_deterministic_table_summary(
     question: str,
     evidence_map: dict[str, dict[str, Any]],
@@ -574,6 +622,28 @@ def answer(
             resource_allocation=alloc_info,
         )
     except GenerationStalledError as exc:
+        salvaged_claims, salvaged_cites, salvage_warn = _salvage_claims_from_partial_json(
+            exc.partial_content, evidence_map, search_res.normalized_query
+        )
+        if salvaged_claims:
+            note = "Trailing repetition loop trimmed after verified claim(s)."
+            if salvage_warn:
+                note = f"{note} {salvage_warn}"
+            return AnswerResult(
+                request_id=request_id,
+                status="answered",
+                claims=salvaged_claims,
+                citations=salvaged_cites,
+                retrieved_ids=search_res.ranked_ids,
+                included_ids=search_res.included_ids,
+                dropped_ids=search_res.dropped_ids,
+                passages=search_res.passages,
+                duration_ms=round((time.monotonic() - t0) * 1000, 2),
+                warning=note,
+                model_stop_reason="repetition_trimmed",
+                completeness=_check_answer_completeness(search_res.sub_queries, salvaged_claims),
+                resource_allocation=alloc_info,
+            )
         return AnswerResult(
             request_id=request_id,
             status="error",
