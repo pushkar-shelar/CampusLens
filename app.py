@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,13 +25,14 @@ from campuslens.answer import RuntimeConfig, answer, check_ollama_ready
 from campuslens.config import enforce_offline_env, load_config, resolve_project_path
 from campuslens.index import IndexError as CampusIndexError
 from campuslens.index import LoadedIndex, load_index, load_local_encoder
+from campuslens.resources import AdaptivePageCache, get_hardware_profile
 
 enforce_offline_env()
 
 _CACHED_INDEX: LoadedIndex | None = None
 _CACHED_ENCODER: Any | None = None
-_PAGE_CACHE: dict[tuple[str, int, str], tuple[Image.Image, str, int]] = {}
-_MAX_PAGE_CACHE = 24
+_PAGE_CACHE = AdaptivePageCache(max_ram_fraction=0.04)
+_CANCEL_EVENT = threading.Event()
 
 
 def _get_index_and_encoder(cfg: dict[str, Any]) -> tuple[LoadedIndex | None, Any | None, list[tuple[str, str]]]:
@@ -86,10 +88,11 @@ def _find_highlight_rects(page: fitz.Page, quote: str) -> list[fitz.Rect]:
 
 
 def _render_pdf_page(pdf_path: Path, doc_id: str, pdf_page: int, quote: str = "") -> tuple[Image.Image, str, int]:
-    """Render a 1-based PDF page locally to PIL Image with bounded cache and highlights."""
+    """Render a 1-based PDF page locally to PIL Image with memory-adaptive LRU cache and highlights."""
     key = (doc_id, pdf_page, quote.strip())
-    if key in _PAGE_CACHE:
-        return _PAGE_CACHE[key]
+    cached = _PAGE_CACHE.get(key)
+    if cached is not None:
+        return cached
 
     doc = fitz.open(str(pdf_path))
     try:
@@ -109,10 +112,9 @@ def _render_pdf_page(pdf_path: Path, doc_id: str, pdf_page: int, quote: str = ""
     finally:
         doc.close()
 
-    if len(_PAGE_CACHE) >= _MAX_PAGE_CACHE:
-        _PAGE_CACHE.pop(next(iter(_PAGE_CACHE)))
-    _PAGE_CACHE[key] = (img, plain_text, hl_count)
-    return img, plain_text, hl_count
+    res = (img, plain_text, hl_count)
+    _PAGE_CACHE.put(key, res)
+    return res
 
 
 def _current_process_rss_mib() -> float:
@@ -205,24 +207,32 @@ def on_ask(question: str, arm_label: str) -> tuple[Any, ...]:
         return msg, gr.update(choices=[], value=None, visible=False), "", None, "", "Elapsed: 0 ms", {}, None
 
     arm = "B" if arm_label.startswith("B") else "A"
+    _CANCEL_EVENT.clear()
     runtime = RuntimeConfig(
         model=cfg["generator"]["model"],
         url=cfg["generator"]["url"],
         temperature=cfg["generator"]["options"]["temperature"],
         seed=cfg["generator"]["options"]["seed"],
-        num_ctx=cfg["generator"]["options"]["num_ctx"],
+        num_ctx=cfg["generator"]["options"].get("num_ctx"),
         num_predict=cfg["generator"]["options"]["num_predict"],
-        deadline_s=cfg["generator"]["deadline_s"],
-        candidate_depth=cfg["retrieval"]["candidate_depth"],
-        context_limit=cfg["retrieval"]["context_limit"],
+        stall_timeout_s=cfg["generator"].get("stall_timeout_s", 45),
+        deadline_s=cfg["generator"].get("deadline_s"),
+        candidate_depth=cfg["retrieval"].get("candidate_depth"),
+        context_limit=cfg["retrieval"].get("context_limit"),
         rrf_k=cfg["retrieval"]["rrf_k"],
         max_query_tokens=cfg["encoder"]["max_tokens"],
         encoder=enc,
+        cancel_event=_CANCEL_EVENT,
     )
 
     res = answer(trimmed, arm, idx, runtime)
     rss_mib = _current_process_rss_mib()
-    metrics_md = f"**Elapsed:** {res.duration_ms:.0f} ms  |  **Combined RSS (Python + Ollama):** {rss_mib:.1f} MiB  |  **Arm:** {arm}"
+    hw = get_hardware_profile()
+    cache_stats = _PAGE_CACHE.stats()
+    metrics_md = (
+        f"**Elapsed:** {res.duration_ms:.0f} ms  |  **Combined RSS:** {rss_mib:.1f} MiB  |  "
+        f"**Free RAM:** {hw.available_ram_mib:.0f} MiB  |  **Arm:** {arm}"
+    )
     diag = {
         "request_id": res.request_id,
         "status": res.status,
@@ -232,6 +242,9 @@ def on_ask(question: str, arm_label: str) -> tuple[Any, ...]:
         "dropped_ids": res.dropped_ids,
         "model_stop_reason": res.model_stop_reason,
         "error_code": res.error_code,
+        "resource_allocation": res.resource_allocation,
+        "completeness": res.completeness,
+        "page_cache": cache_stats,
     }
 
     if res.status == "answered":
@@ -334,6 +347,7 @@ def build_app() -> gr.Blocks:
 
                 with gr.Row():
                     ask_btn = gr.Button("Ask", variant="primary")
+                    cancel_btn = gr.Button("Cancel")
                     clear_btn = gr.Button("Clear")
 
                 with gr.Row():
@@ -355,6 +369,7 @@ def build_app() -> gr.Blocks:
                 ask_outputs = [ans_md, cite_radio, quote_md, pdf_img, page_txt, metrics_md, diag_json, stored_result]
                 ask_btn.click(fn=on_ask, inputs=ask_inputs, outputs=ask_outputs)
                 q_box.submit(fn=on_ask, inputs=ask_inputs, outputs=ask_outputs)
+                cancel_btn.click(fn=lambda: _CANCEL_EVENT.set(), inputs=[], outputs=[])
                 cite_radio.change(fn=on_select_citation, inputs=[cite_radio, stored_result], outputs=[quote_md, pdf_img, page_txt])
                 clear_btn.click(
                     fn=on_clear,

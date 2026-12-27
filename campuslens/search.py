@@ -1,8 +1,9 @@
-"""Dense and hybrid (RRF) retrieval with deterministic tie-breaking and token-budget packing."""
+"""Adaptive dense and hybrid (RRF) retrieval with long-query decomposition, parent-child expansion, and token-aware packing."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -10,17 +11,16 @@ import numpy as np
 from campuslens.index import EncoderProtocol, LoadedIndex, count_wordpieces, tokenize_for_bm25
 from campuslens.source import normalize_text
 
-MAX_QUERY_CHARS = 600
-
 
 class QueryValidationError(ValueError):
-    """Raised when a user query is empty, exceeds character limit, or overflows tokenizer."""
+    """Raised only when a user query is empty/whitespace."""
 
 
 @dataclass
 class SearchResult:
     arm: str
     normalized_query: str
+    sub_queries: list[str]
     ranked_ids: list[str]
     included_ids: list[str]
     dropped_ids: list[str]
@@ -28,26 +28,74 @@ class SearchResult:
     dense_scores: dict[str, float]
     bm25_scores: dict[str, float]
     rrf_scores: dict[str, float]
+    complexity: str = "simple"
+    adaptive_depth: int = 20
+    expanded_ids: list[str] = field(default_factory=list)
 
 
-def validate_query(question: str, tokenizer: Any | None = None, max_tokens: int = 240) -> str:
-    """Validate and normalize query without silent rewriting."""
+def validate_query(question: str, tokenizer: Any | None = None, max_tokens: int | None = None) -> str:
+    """Normalize query without artificial character or token rejection limits."""
     if not question or not question.strip():
         raise QueryValidationError("Please enter a non-empty question.")
-    if len(question) > MAX_QUERY_CHARS:
-        raise QueryValidationError(
-            f"Question is too long ({len(question)} characters). Please shorten it to {MAX_QUERY_CHARS} characters or fewer."
-        )
     norm = normalize_text(question)
     if not norm:
         raise QueryValidationError("Please enter a non-empty question.")
-    if tokenizer is not None:
-        tok_count = count_wordpieces(tokenizer, norm)
-        if tok_count > max_tokens:
-            raise QueryValidationError(
-                f"Question exceeds the encoder token limit ({tok_count} > {max_tokens} tokens). Please shorten it."
-            )
     return norm
+
+
+def decompose_query(norm_query: str) -> list[str]:
+    """Decompose long or multi-part questions into individual sub-questions without losing content."""
+    # Split on numbered markers like (1), (2), 1), 2) or semicolons / question marks
+    parts = re.split(r"(?<=[?;])\s+|\s+(?=\(\d+\)|\b\d+\)\s)", norm_query)
+    cleaned = [p.strip(" ;") for p in parts if p and len(p.strip(" ;")) >= 4]
+    if len(cleaned) <= 1:
+        return [norm_query]
+    # Include the full normalized query as well when short enough, or all sub-parts
+    return cleaned
+
+
+def segment_text_for_encoder(text: str, tokenizer: Any | None, max_tokens: int = 240) -> list[str]:
+    """Split a long query/sub-query into valid MiniLM segments (<= max_tokens) so nothing is silently truncated."""
+    if tokenizer is None:
+        return [text]
+    if count_wordpieces(tokenizer, text) <= max_tokens:
+        return [text]
+
+    words = text.split()
+    segments: list[str] = []
+    cur: list[str] = []
+    for w in words:
+        trial = " ".join(cur + [w])
+        if cur and count_wordpieces(tokenizer, trial) > max_tokens:
+            segments.append(" ".join(cur))
+            # 16-word overlap to preserve cross-boundary context
+            cur = cur[-min(16, len(cur)) :] + [w]
+            while len(cur) > 1 and count_wordpieces(tokenizer, " ".join(cur)) > max_tokens:
+                cur.pop(0)
+        else:
+            cur.append(w)
+    if cur:
+        segments.append(" ".join(cur))
+    return segments or [text]
+
+
+def analyze_query_complexity(norm_query: str, sub_queries: list[str], total_chunks: int) -> tuple[str, int]:
+    """Classify query complexity and compute adaptive retrieval depth from document size."""
+    q_low = norm_query.lower()
+    codes = re.findall(r"\b[A-Z]{2,6}[-_]?\d{2,5}[A-Z]?\b", norm_query)
+    multi_markers = ("compare", "difference", "both", "all", "total", "sum", "prerequisite", "list", "between", "across")
+    has_multi = any(m in q_low for m in multi_markers)
+
+    if len(sub_queries) >= 2 or len(codes) >= 2 or has_multi or len(norm_query) > 220:
+        complexity = "complex"
+        depth = min(total_chunks, max(40, int(total_chunks * 0.15)))
+    elif len(codes) == 1 or len(norm_query) > 100:
+        complexity = "moderate"
+        depth = min(total_chunks, max(30, int(total_chunks * 0.08)))
+    else:
+        complexity = "simple"
+        depth = min(total_chunks, max(20, int(total_chunks * 0.05)))
+    return complexity, max(1, depth)
 
 
 def _dense_top_k(
@@ -57,7 +105,6 @@ def _dense_top_k(
 ) -> tuple[list[str], dict[str, float]]:
     """Compute exact normalized dot products and return top-k chunk IDs."""
     scores = index.vectors @ query_vec
-    # Stable sort: descending score, tie-break by chunk_id ascending
     order = sorted(
         range(len(index.chunks)),
         key=lambda i: (-float(scores[i]), index.chunks[i]["chunk_id"]),
@@ -108,7 +155,6 @@ def reciprocal_rank_fusion(
             score += 1.0 / (rrf_k + lexical_rank[cid])
         rrf_scores[cid] = score
 
-    # Break ties by dense rank (smaller is better), then stable chunk_id ascending
     ordered = sorted(
         all_ids,
         key=lambda cid: (
@@ -126,46 +172,110 @@ def retrieve(
     index: LoadedIndex,
     encoder: EncoderProtocol,
     *,
-    candidate_depth: int = 20,
-    context_limit: int = 15,
+    candidate_depth: int | None = None,
+    context_limit: int | None = None,
     rrf_k: int = 60,
     max_query_tokens: int = 240,
-    context_char_budget: int = 24000,
+    evidence_token_budget: int | None = None,
+    context_char_budget: int | None = None,
 ) -> SearchResult:
-    """Retrieve and pack up to context_limit passages for Arm A (dense) or Arm B (hybrid)."""
+    """
+    Adaptive retrieval supporting long/multi-part query decomposition, multi-segment encoding,
+    parent-child/neighbor expansion, and token-aware packing.
+    """
     arm_upper = arm.strip().upper()
     if arm_upper not in ("A", "B"):
         raise ValueError(f"Unsupported retrieval arm: {arm!r}. Expected 'A' or 'B'.")
 
-    norm_query = validate_query(question, getattr(encoder, "tokenizer", None), max_tokens=max_query_tokens)
-    q_vec = np.asarray(
-        encoder.encode([norm_query], normalize_embeddings=True, show_progress_bar=False)[0],
-        dtype=np.float32,
-    )
+    norm_query = validate_query(question)
+    tokenizer = getattr(encoder, "tokenizer", None)
+    sub_queries = decompose_query(norm_query)
+    complexity, adaptive_depth = analyze_query_complexity(norm_query, sub_queries, len(index.chunks))
+    eff_depth = candidate_depth if (candidate_depth and candidate_depth > 0) else adaptive_depth
 
-    dense_ids, dense_scores = _dense_top_k(index, q_vec, candidate_depth)
+    # Encode each sub-query (splitting any long sub-query into <= max_query_tokens segments)
+    per_sub_ranked: list[list[str]] = []
+    agg_dense: dict[str, float] = {}
+    agg_bm25: dict[str, float] = {}
+    agg_rrf: dict[str, float] = {}
 
-    if arm_upper == "A":
-        ranked_ids = dense_ids
-        bm25_scores: dict[str, float] = {}
-        rrf_scores: dict[str, float] = {}
-    else:
-        lexical_ids, bm25_scores = _bm25_top_k(index, norm_query, candidate_depth)
-        if lexical_ids:
-            ranked_ids, rrf_scores = reciprocal_rank_fusion(dense_ids, lexical_ids, rrf_k=rrf_k)
+    for sq in sub_queries:
+        segments = segment_text_for_encoder(sq, tokenizer, max_tokens=max_query_tokens)
+        seg_vecs = np.asarray(
+            encoder.encode(segments, normalize_embeddings=True, show_progress_bar=False),
+            dtype=np.float32,
+        )
+        # Max-pool dense scores across segments of this sub-query
+        dense_sub_scores: dict[str, float] = {}
+        for s_idx in range(seg_vecs.shape[0]):
+            d_ids, d_map = _dense_top_k(index, seg_vecs[s_idx], eff_depth)
+            for cid, sc in d_map.items():
+                if sc > dense_sub_scores.get(cid, -1e9):
+                    dense_sub_scores[cid] = sc
+                if sc > agg_dense.get(cid, -1e9):
+                    agg_dense[cid] = sc
+        dense_ids = sorted(dense_sub_scores.keys(), key=lambda c: (-dense_sub_scores[c], c))[:eff_depth]
+
+        if arm_upper == "A":
+            per_sub_ranked.append(dense_ids)
         else:
-            # Empty lexical result falls back cleanly to dense order
-            ranked_ids = dense_ids
-            rrf_scores = {cid: 1.0 / (rrf_k + r + 1) for r, cid in enumerate(dense_ids)}
+            lexical_ids, bm25_map = _bm25_top_k(index, sq, eff_depth)
+            for cid, sc in bm25_map.items():
+                if sc > agg_bm25.get(cid, -1e9):
+                    agg_bm25[cid] = sc
+            if lexical_ids:
+                fused_ids, rrf_map = reciprocal_rank_fusion(dense_ids, lexical_ids, rrf_k=rrf_k)
+                for cid, sc in rrf_map.items():
+                    agg_rrf[cid] = max(agg_rrf.get(cid, 0.0), sc)
+                per_sub_ranked.append(fused_ids)
+            else:
+                per_sub_ranked.append(dense_ids)
 
-    # Deduplicate identical spans and enforce context_limit + character/token budget
+    # Interleave / fuse across sub-queries so every sub-question is represented
+    ranked_ids: list[str] = []
+    seen_ranked: set[str] = set()
+    max_len = max((len(lst) for lst in per_sub_ranked), default=0)
+    for pos in range(max_len):
+        for lst in per_sub_ranked:
+            if pos < len(lst):
+                cid = lst[pos]
+                if cid not in seen_ranked:
+                    seen_ranked.add(cid)
+                    ranked_ids.append(cid)
+
+    # Parent-child & neighbor expansion for prose/complex queries
+    expanded_ids: list[str] = []
+    expansion_candidates: list[str] = []
+    if complexity in ("moderate", "complex"):
+        top_seeds = ranked_ids[: min(5, len(ranked_ids))]
+        for seed_id in top_seeds:
+            seed = index.chunk_by_id[seed_id]
+            if seed.get("type") == "prose":
+                for nb_key in ("prev_chunk_id", "next_chunk_id"):
+                    nb_id = seed.get(nb_key)
+                    if nb_id and nb_id in index.chunk_by_id and nb_id not in seen_ranked:
+                        nb = index.chunk_by_id[nb_id]
+                        # Only expand same-page or same-heading prose neighbors to avoid irrelevant noise
+                        if nb.get("pdf_page") == seed.get("pdf_page") or (
+                            seed.get("heading") and nb.get("heading") == seed.get("heading")
+                        ):
+                            expansion_candidates.append(nb_id)
+                            seen_ranked.add(nb_id)
+
+    # Dynamic token-aware packing
+    # Default evidence token budget if not explicitly supplied: ~4500 tokens (~18,000 chars)
+    tok_budget = evidence_token_budget if (evidence_token_budget and evidence_token_budget > 0) else 4500
+    char_budget = context_char_budget if (context_char_budget and context_char_budget > 0) else tok_budget * 4
+    max_passages = context_limit if (context_limit and context_limit > 0) else (25 if complexity == "complex" else 15)
+
     seen_spans: set[tuple[int, str]] = set()
     included_ids: list[str] = []
     dropped_ids: list[str] = []
     passages: list[dict[str, Any]] = []
+    used_tokens = 0
     used_chars = 0
 
-    for cid in ranked_ids:
+    for cid in ranked_ids + expansion_candidates:
         chunk = index.chunk_by_id[cid]
         span_key = (int(chunk["pdf_page"]), normalize_text(chunk["original_extract"]))
         if span_key in seen_spans:
@@ -173,27 +283,35 @@ def retrieve(
             continue
         seen_spans.add(span_key)
 
-        if len(included_ids) >= context_limit:
+        if len(included_ids) >= max_passages:
             dropped_ids.append(cid)
             continue
 
-        passage_text = chunk["index_text"]
-        if included_ids and (used_chars + len(passage_text) > context_char_budget):
+        c_tokens = int(chunk.get("token_count") or max(1, len(chunk["original_extract"]) // 4))
+        c_chars = len(chunk["index_text"])
+        if included_ids and (used_tokens + c_tokens > tok_budget or used_chars + c_chars > char_budget):
             dropped_ids.append(cid)
             continue
 
-        used_chars += len(passage_text)
+        used_tokens += c_tokens
+        used_chars += c_chars
         included_ids.append(cid)
         passages.append(chunk)
+        if cid in expansion_candidates:
+            expanded_ids.append(cid)
 
     return SearchResult(
         arm=arm_upper,
         normalized_query=norm_query,
+        sub_queries=sub_queries,
         ranked_ids=ranked_ids,
         included_ids=included_ids,
         dropped_ids=dropped_ids,
         passages=passages,
-        dense_scores=dense_scores,
-        bm25_scores=bm25_scores,
-        rrf_scores=rrf_scores,
+        dense_scores=agg_dense,
+        bm25_scores=agg_bm25,
+        rrf_scores=agg_rrf,
+        complexity=complexity,
+        adaptive_depth=eff_depth,
+        expanded_ids=expanded_ids,
     )

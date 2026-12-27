@@ -404,3 +404,39 @@ def test_t16_t17_university_scoring_and_sensitivity(tmp_path: Path) -> None:
     export_university_workbook(input_dir=uni_dir, output_xlsx=out_xlsx, weights=weights, sensitivity_weights=sens, is_fixture=True)
     wb = openpyxl.load_workbook(out_xlsx, data_only=False)
     assert set(wb.sheetnames) == {"Method", "Evidence", "Rankings", "Top Five", "Sensitivity"}
+
+
+def test_t21_long_query_decomposition_and_no_char_limit(tmp_path: Path) -> None:
+    pdf = tmp_path / "src.pdf"
+    _create_synthetic_pdf(pdf, 40, include_table=True)
+    manifest, pages = validate_and_extract_pdf(pdf)
+    enc = FakeEncoder()
+    idx_dir = tmp_path / "index"
+    build_and_save_index(idx_dir, manifest.__dict__, pages, enc, encoder_id="fake")
+    loaded = load_index(idx_dir)
+
+    long_q = ("Please check the curriculum details carefully. " * 20) + "(1) What are the credits for PCC-CS599? (2) What is on PDF Page 10?"
+    assert len(long_q) > 600
+    res = retrieve(long_q, "B", loaded, enc)
+    assert len(res.sub_queries) >= 2
+    assert res.complexity == "complex"
+    assert any(loaded.chunk_by_id[cid]["pdf_page"] == 5 for cid in res.included_ids)
+
+
+def test_t22_dynamic_resources_and_repetition_detection() -> None:
+    from campuslens.answer import _has_repetition_loop
+    from campuslens.resources import AdaptivePageCache, compute_dynamic_context_budget
+
+    b_low = compute_dynamic_context_budget(available_ram_mib=1024, model_max_ctx=32768, system_tokens=200, question_tokens=50)
+    b_high = compute_dynamic_context_budget(available_ram_mib=9000, model_max_ctx=32768, system_tokens=200, question_tokens=50)
+    assert b_low.usable_num_ctx < b_high.usable_num_ctx
+    assert b_high.evidence_token_budget > b_low.evidence_token_budget
+
+    cache = AdaptivePageCache(max_ram_fraction=0.01)
+    cache.put(("d", 1, ""), ("x" * 100, "txt", 0))
+    assert cache.get(("d", 1, "")) is not None
+    assert cache.stats()["entries"] == 1
+
+    loop_str = ("repeat this exact thirtytwo char block! " * 6)
+    assert _has_repetition_loop(loop_str)
+    assert not _has_repetition_loop("Normal short JSON response.")

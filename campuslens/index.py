@@ -15,6 +15,7 @@ from typing import Any, Protocol
 import numpy as np
 from rank_bm25 import BM25Okapi
 
+from campuslens.resources import compute_adaptive_batch_size
 from campuslens.source import normalize_text
 
 CHUNKING_VERSION = "1.0.0"
@@ -202,7 +203,7 @@ def build_chunks_for_pages(
     overlap: int = 32,
     max_tokens: int = 240,
 ) -> list[dict[str, Any]]:
-    """Convert extracted pages into single-page, tokenizer-bounded chunks."""
+    """Convert extracted pages into single-page, tokenizer-bounded child chunks with parent_id & neighbor links."""
     chunks: list[dict[str, Any]] = []
 
     for page in pages_data:
@@ -212,11 +213,13 @@ def build_chunks_for_pages(
         tables = page.get("tables", [])
         page_heading = _detect_heading_from_blocks(blocks)
         span_idx = 0
+        page_chunks: list[dict[str, Any]] = []
 
         # 1. Table chunks: preserve headers + units + row alignment
         for t in tables:
             prefix = f"[Page {pdf_page}] {page_heading}\n" if page_heading else f"[Page {pdf_page}]\n"
             headers = t.get("headers", [])
+            parent_id = f"p{pdf_page:03d}_table_{t.get('table_index', 0)}"
             for r_idx, row in enumerate(t.get("rows", [])):
                 row_pairs = []
                 structured_row: dict[str, str] = {}
@@ -236,11 +239,12 @@ def build_chunks_for_pages(
                     index_text = f"{prefix}{sub}".strip()
                     tok_count = count_wordpieces(tokenizer, index_text)
                     cid = _make_chunk_id(doc_id, pdf_page, span_idx, sub)
-                    chunks.append(
+                    page_chunks.append(
                         {
                             "chunk_id": cid,
                             "doc_id": doc_id,
                             "pdf_page": pdf_page,
+                            "parent_id": parent_id,
                             "block_ids": [],
                             "heading": page_heading,
                             "original_extract": sub,
@@ -260,6 +264,7 @@ def build_chunks_for_pages(
             combined_prose = "\n".join(b["raw_text"] for b in prose_blocks)
             block_ids = [b["block_id"] for b in prose_blocks]
             prefix = f"[Page {pdf_page}] {page_heading}\n" if page_heading else f"[Page {pdf_page}]\n"
+            parent_id = f"p{pdf_page:03d}_prose"
             sub_texts = _split_text_to_fit(
                 tokenizer, combined_prose, prefix, target_tokens, overlap, max_tokens
             )
@@ -267,11 +272,12 @@ def build_chunks_for_pages(
                 index_text = f"{prefix}{sub}".strip()
                 tok_count = count_wordpieces(tokenizer, index_text)
                 cid = _make_chunk_id(doc_id, pdf_page, span_idx, sub)
-                chunks.append(
+                page_chunks.append(
                     {
                         "chunk_id": cid,
                         "doc_id": doc_id,
                         "pdf_page": pdf_page,
+                        "parent_id": parent_id,
                         "block_ids": block_ids,
                         "heading": page_heading,
                         "original_extract": sub,
@@ -281,6 +287,13 @@ def build_chunks_for_pages(
                     }
                 )
                 span_idx += 1
+
+        chunks.extend(page_chunks)
+
+    # Link sequential neighbor chunks across the entire document for context expansion
+    for i, c in enumerate(chunks):
+        c["prev_chunk_id"] = chunks[i - 1]["chunk_id"] if i > 0 else None
+        c["next_chunk_id"] = chunks[i + 1]["chunk_id"] if i + 1 < len(chunks) else None
 
     return chunks
 
@@ -346,10 +359,17 @@ def build_and_save_index(
             raise IndexError("No chunks were produced from the document.")
 
         texts = [c["index_text"] for c in chunks]
-        vectors = np.asarray(
-            encoder.encode(texts, normalize_embeddings=normalize, show_progress_bar=False),
-            dtype=np.float32,
-        )
+        batch_size = compute_adaptive_batch_size()
+        try:
+            encoded = encoder.encode(
+                texts,
+                batch_size=batch_size,
+                normalize_embeddings=normalize,
+                show_progress_bar=False,
+            )
+        except TypeError:
+            encoded = encoder.encode(texts, normalize_embeddings=normalize, show_progress_bar=False)
+        vectors = np.asarray(encoded, dtype=np.float32)
         if vectors.ndim != 2 or vectors.shape[0] != len(chunks):
             raise IndexError(f"Vector shape mismatch: {vectors.shape} vs {len(chunks)} chunks.")
         if not np.all(np.isfinite(vectors)):

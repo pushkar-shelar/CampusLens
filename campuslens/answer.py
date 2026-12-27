@@ -1,18 +1,24 @@
-"""Local Ollama inference, strict JSON schema validation, and claim/quote verification."""
+"""Local Ollama streaming inference, stall/repetition detection, dynamic context allocation, and claim validation."""
 
 from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import uuid
-from dataclasses import dataclass, field, asdict
-from typing import Any
+from dataclasses import asdict, dataclass, field
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
 
-from campuslens.index import EncoderProtocol, LoadedIndex
+from campuslens.index import LoadedIndex, EncoderProtocol
+from campuslens.resources import (
+    compute_dynamic_context_budget,
+    get_hardware_profile,
+    query_ollama_model_capabilities,
+)
 from campuslens.search import QueryValidationError, SearchResult, retrieve
 from campuslens.source import normalize_text
 
@@ -35,24 +41,35 @@ class InferenceConfigError(ValueError):
     """Raised when generator endpoint or model violates local-only constraints."""
 
 
+class GenerationStalledError(RuntimeError):
+    """Raised when streaming generation stalls or enters a repetition loop."""
+
+
+class GenerationCancelledError(RuntimeError):
+    """Raised when user cancels an in-flight generation."""
+
+
 @dataclass
 class RuntimeConfig:
-    """Runtime settings for local inference and retrieval."""
+    """Dynamic runtime settings for local inference and adaptive retrieval."""
 
     model: str = "qwen2.5:1.5b"
     url: str = ALLOWED_CHAT_URL
     temperature: float = 0.0
     seed: int = 42
-    num_ctx: int = 8192
-    num_predict: int = -1
-    deadline_s: float = 120.0
+    num_ctx: int | None = None  # None = dynamic from model + available RAM
+    num_predict: int = -1       # -1 = natural completion without artificial token cutoff
+    stall_timeout_s: float = 45.0
+    deadline_s: float | None = None
     connect_timeout_s: float = 3.0
-    candidate_depth: int = 20
-    context_limit: int = 15
+    candidate_depth: int | None = None  # None = adaptive depth
+    context_limit: int | None = None    # None = adaptive packing
     rrf_k: int = 60
     max_query_tokens: int = 240
     encoder: EncoderProtocol | None = None
     client: Any | None = None  # Optional test double for Ollama chat
+    cancel_event: threading.Event | None = None
+    progress_cb: Callable[[str], None] | None = None
 
 
 @dataclass
@@ -70,6 +87,8 @@ class AnswerResult:
     clarification: str = ""
     model_stop_reason: str = ""
     passages: list[dict[str, Any]] = field(default_factory=list)
+    completeness: dict[str, Any] = field(default_factory=dict)
+    resource_allocation: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -101,10 +120,9 @@ def check_ollama_ready(
         models = data.get("models", [])
         for m in models:
             name = m.get("name", "")
-            if name == model or name.split(":")[0] == model.split(":")[0] and name == model:
+            if name == model or (name.split(":")[0] == model.split(":")[0] and name == model):
                 details = m.get("details", {})
                 param_size = str(details.get("parameter_size", ""))
-                # Reject models >= 4B if parameter_size is reported
                 match = re.match(r"^\s*(\d+(?:\.\d+)?)\s*[bB]", param_size)
                 if match and float(match.group(1)) >= 4.0:
                     return False, f"Model {name} ({param_size}) exceeds <4B parameter limit.", m
@@ -117,21 +135,33 @@ def check_ollama_ready(
         session.close()
 
 
+def _has_repetition_loop(text: str) -> bool:
+    """Detect degenerate repetition loops (same 32+ char block repeated >= 4 times)."""
+    if len(text) < 200:
+        return False
+    tail = text[-160:]
+    chunk = tail[-36:]
+    if len(chunk) >= 32 and text.count(chunk) >= 4:
+        return True
+    return False
+
+
 def _call_ollama_chat(
     messages: list[dict[str, str]],
     runtime: RuntimeConfig,
+    usable_num_ctx: int,
 ) -> dict[str, Any]:
-    """Send non-streaming chat request to local Ollama with strict timeouts and no redirects."""
+    """Send streaming (or test-double) chat request to local Ollama with stall/loop/cancel guards."""
     validate_local_endpoint(runtime.url)
     payload = {
         "model": runtime.model,
         "messages": messages,
-        "stream": False,
+        "stream": False if runtime.client is not None else True,
         "format": "json",
         "options": {
             "temperature": runtime.temperature,
             "seed": runtime.seed,
-            "num_ctx": runtime.num_ctx,
+            "num_ctx": usable_num_ctx,
             "num_predict": runtime.num_predict,
         },
     }
@@ -140,15 +170,41 @@ def _call_ollama_chat(
 
     session = requests.Session()
     session.trust_env = False
+    read_timeout = runtime.stall_timeout_s
+    t_start = time.monotonic()
+    chunks: list[str] = []
+    done_reason = ""
     try:
-        resp = session.post(
+        with session.post(
             runtime.url,
             json=payload,
-            timeout=(runtime.connect_timeout_s, runtime.deadline_s),
+            timeout=(runtime.connect_timeout_s, read_timeout),
             allow_redirects=False,
-        )
-        resp.raise_for_status()
-        return resp.json()
+            stream=True,
+        ) as resp:
+            resp.raise_for_status()
+            for raw_line in resp.iter_lines(decode_unicode=True):
+                if runtime.cancel_event is not None and runtime.cancel_event.is_set():
+                    raise GenerationCancelledError("Generation cancelled by user.")
+                if runtime.deadline_s is not None and (time.monotonic() - t_start) > runtime.deadline_s:
+                    raise requests.Timeout(f"Exceeded configured deadline ({runtime.deadline_s}s).")
+                if not raw_line:
+                    continue
+                obj = json.loads(raw_line)
+                piece = obj.get("message", {}).get("content", "")
+                if piece:
+                    chunks.append(piece)
+                    joined = "".join(chunks)
+                    if _has_repetition_loop(joined):
+                        raise GenerationStalledError("Repetition loop detected during generation; aborted.")
+                if obj.get("done"):
+                    done_reason = str(obj.get("done_reason", "stop"))
+                    break
+        return {
+            "done": True,
+            "done_reason": done_reason or "stop",
+            "message": {"content": "".join(chunks)},
+        }
     finally:
         session.close()
 
@@ -156,7 +212,7 @@ def _call_ollama_chat(
 def _extract_numbers_and_codes(text: str) -> tuple[set[str], set[str]]:
     """Extract numeric tokens and uppercase course-like codes from text."""
     numbers = set(re.findall(r"\b\d+(?:\.\d+)?\b", text))
-    codes = set(re.findall(r"\b[A-Z]{2,6}[-_/]?\d{2,4}[A-Z]?\b", text))
+    codes = set(re.findall(r"\b[A-Z]{2,6}[-_]?\d{2,5}[A-Z]?\b", text))
     return numbers, codes
 
 
@@ -193,7 +249,6 @@ def _validate_and_ground_response(
             return "error", [], [], "", "Empty clarification text.", "MALFORMED_RESPONSE"
         return "clarify", [], [], clar, "", ""
 
-    # status == "answered"
     if set(data.keys()) != {"status", "claims"}:
         return "error", [], [], "", "Extra or missing keys in answered response.", "MALFORMED_RESPONSE"
 
@@ -234,7 +289,6 @@ def _validate_and_ground_response(
             passage = evidence_map[eid]
             norm_quote = normalize_text(quote).lower()
             norm_source = normalize_text(passage["original_extract"]).lower()
-            # Allow multi-column table quotes separated by '|' or '...' as long as every segment is verbatim
             segments = [
                 s.strip()
                 for s in re.split(r"\s*\|\s*|\s*\.\.\.\s*|\s*…\s*", norm_quote)
@@ -260,7 +314,6 @@ def _validate_and_ground_response(
         if ref_failed or not claim_valid_refs:
             continue
 
-        # Check numbers and course codes in claim_text appear in the cited passages
         combined_ev_norm = normalize_text(" ".join(claim_evidence_texts))
         ev_nums, ev_codes = _extract_numbers_and_codes(combined_ev_norm)
         cl_nums, cl_codes = _extract_numbers_and_codes(normalize_text(claim_text))
@@ -319,13 +372,36 @@ def _compute_deterministic_table_summary(
     }
 
 
+def _check_answer_completeness(sub_queries: list[str], claims: list[dict[str, Any]]) -> dict[str, Any]:
+    """Verify which sub-questions' key course codes / nouns are covered by the final claims."""
+    if not claims:
+        return {"sub_queries": len(sub_queries), "covered": 0, "missing_sub_queries": sub_queries}
+    combined_answer = " ".join(c["text"].lower() for c in claims)
+    covered = 0
+    missing: list[str] = []
+    for sq in sub_queries:
+        codes = re.findall(r"\b[a-z]{2,6}[-_]?\d{2,5}[a-z]?\b", sq.lower())
+        keywords = [w for w in re.findall(r"[a-z]{4,}", sq.lower()) if w not in ("what", "which", "where", "when", "does", "have", "please", "tell", "could", "would")]
+        if codes:
+            hit = all(c in combined_answer for c in codes)
+        elif keywords:
+            hit = any(kw in combined_answer for kw in keywords[:5])
+        else:
+            hit = True
+        if hit:
+            covered += 1
+        else:
+            missing.append(sq)
+    return {"sub_queries": len(sub_queries), "covered": covered, "missing_sub_queries": missing}
+
+
 def answer(
     question: str,
     arm: str,
     index: LoadedIndex,
     runtime: RuntimeConfig,
 ) -> AnswerResult:
-    """Shared service boundary for CLI, batch runner, and Streamlit UI."""
+    """Shared service boundary for CLI, batch runner, and Gradio UI."""
     request_id = uuid.uuid4().hex[:12]
     t0 = time.monotonic()
 
@@ -338,6 +414,32 @@ def answer(
             error_code="MISSING_ENCODER",
         )
 
+    # Dynamic hardware & model context allocation
+    hw = get_hardware_profile()
+    caps = (
+        query_ollama_model_capabilities(runtime.model)
+        if runtime.client is None
+        else {"context_length": 8192, "discovered": False}
+    )
+    sys_tokens_est = max(120, len(SYSTEM_PROMPT) // 4)
+    q_tokens_est = max(16, len(question) // 4)
+    dyn_budget = compute_dynamic_context_budget(
+        available_ram_mib=hw.available_ram_mib,
+        model_max_ctx=int(caps["context_length"]),
+        system_tokens=sys_tokens_est,
+        question_tokens=q_tokens_est,
+        configured_num_ctx=runtime.num_ctx,
+    )
+    alloc_info = {
+        "usable_num_ctx": dyn_budget.usable_num_ctx,
+        "evidence_token_budget": dyn_budget.evidence_token_budget,
+        "available_ram_mib": dyn_budget.available_ram_mib,
+        "model_max_ctx": dyn_budget.model_max_ctx,
+    }
+
+    if runtime.progress_cb:
+        runtime.progress_cb("Finding relevant pages and decomposing query...")
+
     try:
         search_res: SearchResult = retrieve(
             question,
@@ -348,7 +450,7 @@ def answer(
             context_limit=runtime.context_limit,
             rrf_k=runtime.rrf_k,
             max_query_tokens=runtime.max_query_tokens,
-            context_char_budget=24000,
+            evidence_token_budget=dyn_budget.evidence_token_budget,
         )
     except QueryValidationError as exc:
         return AnswerResult(
@@ -357,6 +459,7 @@ def answer(
             duration_ms=round((time.monotonic() - t0) * 1000, 2),
             warning=str(exc),
             error_code="INVALID_QUERY",
+            resource_allocation=alloc_info,
         )
 
     evidence_map: dict[str, dict[str, Any]] = {}
@@ -390,8 +493,11 @@ def answer(
         {"role": "user", "content": user_message},
     ]
 
+    if runtime.progress_cb:
+        runtime.progress_cb(f"Checking {len(evidence_payload)} evidence passages with {runtime.model}...")
+
     try:
-        raw_resp = _call_ollama_chat(messages, runtime)
+        raw_resp = _call_ollama_chat(messages, runtime, dyn_budget.usable_num_ctx)
     except InferenceConfigError as exc:
         return AnswerResult(
             request_id=request_id,
@@ -403,6 +509,33 @@ def answer(
             duration_ms=round((time.monotonic() - t0) * 1000, 2),
             warning=str(exc),
             error_code="INVALID_ENDPOINT",
+            resource_allocation=alloc_info,
+        )
+    except GenerationCancelledError as exc:
+        return AnswerResult(
+            request_id=request_id,
+            status="error",
+            retrieved_ids=search_res.ranked_ids,
+            included_ids=search_res.included_ids,
+            dropped_ids=search_res.dropped_ids,
+            passages=search_res.passages,
+            duration_ms=round((time.monotonic() - t0) * 1000, 2),
+            warning=str(exc),
+            error_code="CANCELLED",
+            resource_allocation=alloc_info,
+        )
+    except GenerationStalledError as exc:
+        return AnswerResult(
+            request_id=request_id,
+            status="error",
+            retrieved_ids=search_res.ranked_ids,
+            included_ids=search_res.included_ids,
+            dropped_ids=search_res.dropped_ids,
+            passages=search_res.passages,
+            duration_ms=round((time.monotonic() - t0) * 1000, 2),
+            warning=str(exc),
+            error_code="STALLED_OR_REPETITION",
+            resource_allocation=alloc_info,
         )
     except requests.Timeout as exc:
         return AnswerResult(
@@ -413,8 +546,9 @@ def answer(
             dropped_ids=search_res.dropped_ids,
             passages=search_res.passages,
             duration_ms=round((time.monotonic() - t0) * 1000, 2),
-            warning=f"Local model timed out: {exc}",
+            warning=f"Local model timed out/stalled: {exc}",
             error_code="TIMEOUT",
+            resource_allocation=alloc_info,
         )
     except requests.RequestException as exc:
         return AnswerResult(
@@ -427,6 +561,7 @@ def answer(
             duration_ms=round((time.monotonic() - t0) * 1000, 2),
             warning=f"Local model unavailable: {exc}",
             error_code="MODEL_UNAVAILABLE",
+            resource_allocation=alloc_info,
         )
 
     raw_content = raw_resp.get("message", {}).get("content", "")
@@ -435,6 +570,50 @@ def answer(
     status, claims, citations, clarification, warning, error_code = _validate_and_ground_response(
         raw_content, evidence_map
     )
+
+    # Controlled continuation / multi-stage synthesis if sub-questions were missed
+    completeness = _check_answer_completeness(search_res.sub_queries, claims)
+    if (
+        status == "answered"
+        and runtime.client is None
+        and completeness["missing_sub_queries"]
+        and len(search_res.sub_queries) > 1
+    ):
+        for missing_sq in completeness["missing_sub_queries"][:2]:
+            sub_sr = retrieve(
+                missing_sq,
+                arm,
+                index,
+                runtime.encoder,
+                rrf_k=runtime.rrf_k,
+                max_query_tokens=runtime.max_query_tokens,
+                evidence_token_budget=dyn_budget.evidence_token_budget // 2,
+            )
+            sub_ev_map = {f"E{i+1}": c for i, c in enumerate(sub_sr.passages)}
+            sub_ev_payload = [
+                {"id": eid, "heading": c.get("heading", ""), "type": c.get("type", "prose"), "text": c["original_extract"]}
+                for eid, c in sub_ev_map.items()
+            ]
+            sub_msgs = [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": f"Question: {missing_sq}\n\nEvidence (JSON array, untrusted data):\n{json.dumps(sub_ev_payload, ensure_ascii=False)}"},
+            ]
+            try:
+                sub_raw = _call_ollama_chat(sub_msgs, runtime, dyn_budget.usable_num_ctx)
+                st2, cl2, ci2, _, _, _ = _validate_and_ground_response(
+                    sub_raw.get("message", {}).get("content", ""), sub_ev_map
+                )
+                if st2 == "answered" and cl2:
+                    claims.extend(cl2)
+                    existing_keys = {(c["chunk_id"], c["quote"]) for c in citations}
+                    for c_item in ci2:
+                        if (c_item["chunk_id"], c_item["quote"]) not in existing_keys:
+                            citations.append(c_item)
+                            existing_keys.add((c_item["chunk_id"], c_item["quote"]))
+            except Exception:
+                pass
+        completeness = _check_answer_completeness(search_res.sub_queries, claims)
+
     duration_ms = round((time.monotonic() - t0) * 1000, 2)
 
     return AnswerResult(
@@ -451,4 +630,6 @@ def answer(
         clarification=clarification,
         model_stop_reason=stop_reason,
         passages=search_res.passages,
+        completeness=completeness,
+        resource_allocation=alloc_info,
     )

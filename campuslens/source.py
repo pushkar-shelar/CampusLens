@@ -427,11 +427,14 @@ def validate_and_extract_pdf(
                 }
             )
 
-        if usable_text_pages / page_count < MIN_USABLE_TEXT_PAGES_RATIO:
+        if usable_text_pages == 0:
             raise SourceValidationError(
-                f"PDF appears predominantly scanned or empty: only {usable_text_pages}/{page_count} "
-                f"pages have >= {MIN_VISIBLE_CHARS_FLAG} visible characters."
+                f"PDF contains no usable extractable text across all {page_count} pages."
             )
+        sparse_ratio = usable_text_pages / page_count
+        if sparse_ratio < MIN_USABLE_TEXT_PAGES_RATIO:
+            # Diagnostic indicator rather than hard rejection for valid diagram/sparse PDFs
+            low_text_pages = sorted(set(low_text_pages))
 
         meta = doc.metadata or {}
         manifest = SourceManifest(

@@ -5,11 +5,12 @@
     "options": {
       "temperature": 0,
       "seed": 42,
-      "num_ctx": 8192,
+      "num_ctx": null,
       "num_predict": -1
     },
-    "deadline_s": 120,
-    "stream": false,
+    "stall_timeout_s": 45,
+    "deadline_s": null,
+    "stream": true,
     "format": "json"
   },
   "encoder": {
@@ -26,8 +27,8 @@
     "k1": 1.5,
     "b": 0.75,
     "rrf_k": 60,
-    "candidate_depth": 20,
-    "context_limit": 15
+    "candidate_depth": null,
+    "context_limit": null
   },
   "evaluation": {
     "sample_ms": 100,
