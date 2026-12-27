@@ -16,6 +16,7 @@ runs/
 *.log
 
 # Private handoff docs, Word files, and agent artifacts (do not publish)
+doc/
 *.docx
 *.doc
 START_HERE.md
