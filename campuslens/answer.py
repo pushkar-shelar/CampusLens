@@ -136,13 +136,14 @@ def check_ollama_ready(
 
 
 def _has_repetition_loop(text: str) -> bool:
-    """Detect degenerate repetition loops (same 32+ char block repeated >= 4 times)."""
-    if len(text) < 200:
+    """Detect consecutive degenerate repetition loops (same 32+ char block repeated 3x back-to-back)."""
+    if len(text) < 160:
         return False
-    tail = text[-160:]
-    chunk = tail[-36:]
-    if len(chunk) >= 32 and text.count(chunk) >= 4:
-        return True
+    for span in range(24, 97):
+        if len(text) >= span * 3:
+            tail_block = text[-span:]
+            if text.endswith(tail_block * 3):
+                return True
     return False
 
 
