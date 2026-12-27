@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusLens AI — Offline Academic Syllabus Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">CL</div>
+        <div>
+          <div class="brand-title">CampusLens AI</div>
+          <div class="brand-sub">Offline Citation-Grounded Syllabus Assistant</div>
+        </div>
+      </div>
+
+      <div class="nav-tabs" role="tablist">
+        <button class="nav-tab active" id="tab-assistant" role="tab" aria-selected="true">Assistant Workspace</button>
+        <button class="nav-tab" id="tab-dashboard" role="tab" aria-selected="false">Evaluation &amp; Pilot Analytics</button>
+      </div>
+
+      <div class="status-pills">
+        <span class="pill pill-ok" id="pill-offline"><span class="dot"></span> Offline Loopback Only</span>
+        <span class="pill" id="pill-model">Model: Loading...</span>
+      </div>
+    </header>
+
+    <!-- Main Assistant Workspace -->
+    <main class="workspace" id="view-assistant">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div>
+          <div class="panel-title">Active Document</div>
+          <div class="doc-card" id="doc-card">
+            <h3>Loading syllabus...</h3>
+            <div class="doc-meta">Checking local index...</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-title">Retrieval Engine</div>
+          <div class="mode-switch">
+            <button class="mode-btn active" id="mode-b" data-arm="B">B • Hybrid RRF</button>
+            <button class="mode-btn" id="mode-a" data-arm="A">A • Dense Only</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-title">Pitch Demo Prompts</div>
+          <div class="quick-list">
+            <button class="quick-btn" data-q="How much credit does one hour of practical work per week earn?">
+              <span class="quick-tag">1. Direct Factual</span>
+              How much credit does one hour of practical work per week earn?
+            </button>
+            <button class="quick-btn" data-q="What is the total credit load shown for Semester VI?">
+              <span class="quick-tag">2. Table Lookup</span>
+              What is the total credit load shown for Semester VI?
+            </button>
+            <button class="quick-btn" data-q="Compare Project-1 (Synopsis) and Project 2 (final) credits and marks.">
+              <span class="quick-tag">3. Multi-Page Compare</span>
+              Compare Project-1 (Synopsis) and Project 2 (final) credits and marks.
+            </button>
+            <button class="quick-btn" data-q="What monthly stipend in rupees does VIT guarantee for OJT01?">
+              <span class="quick-tag">4. Out-of-Scope Refusal</span>
+              What monthly stipend in rupees does VIT guarantee for OJT01?
+            </button>
+          </div>
+        </div>
+
+        <div style="margin-top:auto;">
+          <div class="panel-title">Device Telemetry</div>
+          <div class="doc-card">
+            <div class="doc-meta" id="hw-telemetry">Checking RAM &amp; CPU...</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Chat Area -->
+      <section class="chat-pane">
+        <div class="chat-scroll" id="chat-scroll">
+          <div class="empty-hero" id="empty-hero">
+            <h2>Ask anything about the R-2025 Syllabus</h2>
+            <p>
+              Every factual claim is verified against exact passages in the PDF and linked to a
+              highlighted page preview. If the syllabus does not state an answer, CampusLens refuses
+              instead of guessing.
+            </p>
+          </div>
+        </div>
+
+        <div class="composer">
+          <textarea id="q-input" rows="1" placeholder="Ask about courses, credits, prerequisites, or marks (Enter to ask, Shift+Enter for new line)..."></textarea>
+          <button class="btn btn-primary" id="btn-ask">Ask</button>
+          <button class="btn btn-danger" id="btn-cancel" style="display:none;">Cancel</button>
+          <button class="btn btn-ghost" id="btn-clear">Clear</button>
+        </div>
+      </section>
+
+      <!-- Right PDF Source Inspector -->
+      <aside class="inspector">
+        <div class="inspector-head">
+          <div class="panel-title" style="margin:0;">Source Evidence Inspector</div>
+          <span class="pill" id="hl-badge">No page selected</span>
+        </div>
+
+        <div class="cite-tabs" id="cite-tabs"></div>
+        <div class="quote-card" id="quote-card" style="display:none;"></div>
+
+        <div class="pdf-toolbar">
+          <span style="font-size:12px; color:var(--text-secondary);" id="page-label">Select a citation to inspect the original PDF page</span>
+          <div style="display:flex; gap:4px;">
+            <button class="btn btn-ghost" id="zoom-out" style="padding:4px 8px;">-</button>
+            <button class="btn btn-ghost" id="zoom-reset" style="padding:4px 8px;">100%</button>
+            <button class="btn btn-ghost" id="zoom-in" style="padding:4px 8px;">+</button>
+          </div>
+        </div>
+
+        <div class="pdf-viewer" id="pdf-viewer">
+          <div style="color:var(--text-muted); padding:40px 16px; font-size:13px;">
+            Highlighted PDF page preview will appear here when you ask a question.
+          </div>
+        </div>
+
+        <details class="trace-box">
+          <summary>Selectable Page Text</summary>
+          <div class="plain-text-box" id="plain-text-box">No page loaded.</div>
+        </details>
+      </aside>
+    </main>
+
+    <!-- Dashboard View -->
+    <section class="dashboard-view" id="view-dashboard">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0; color:#fff;">Evaluation &amp; University Pilot Analytics</h2>
+        <button class="btn btn-ghost" id="btn-refresh-dash">Refresh Data</button>
+      </div>
+      <div class="kpi-grid" id="kpi-grid"></div>
+      <div class="table-card">
+        <h3 id="eval-title">Retrieval Comparison (Arm A Dense vs Arm B Hybrid)</h3>
+        <div id="eval-table-wrap"></div>
+      </div>
+      <div class="table-card">
+        <h3 id="uni-title">University Pilot Ranking</h3>
+        <div id="uni-table-wrap"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
