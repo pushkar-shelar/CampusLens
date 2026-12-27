@@ -1,17 +1,21 @@
 # CampusLens AI — Engineering Decisions
 
 ## D01: Primary Syllabus Source Selection (M1)
-- **Context:** `CampusLens_Build.md` Section 05 lists `https://mu.ac.in/wp-content/uploads/2021/10/6.15-T.E.-Comp-engg-Sem.-V-VI1.pdf` as the candidate syllabus, with explicit fallback to an official AICTE model curriculum if unavailable.
-- **Observation:** The `mu.ac.in` URL returned `HTTP 404 Not Found` on 2026-12-27, and third-party mirror `munotes.in` returned `HTTP 403 Forbidden` to automated clients.
-- **Decision:** Selected the official **AICTE Updated Model Curriculum for UG Degree Course in Computer Science and Engineering** (`https://www.aicte.gov.in/sites/default/files/Updated-AICTE%20-%20UG%20CSE.pdf`, 3,926,004 bytes), which downloaded cleanly with `HTTP 200`.
-- **Impact & Test Coverage:** All PDF validation, page-number preservation, and table-alignment checks in `campuslens/source.py` remain identical and are covered by `T01`, `T02`, and `T03` in `tests/test_acceptance.py`. If the user later supplies the local Mumbai University PDF at `assets/source.pdf`, running `python -m campuslens ingest --pdf "assets/source.pdf"` rebuilds the index atomically.
+- **Context:** The original brief proposed `6.15-T.E.-Comp-engg-Sem.-V-VI1.pdf` (University of Mumbai), which returned `HTTP 404` during setup.
+- **Decision:** Finalized the official **Vidyalankar Institute of Technology (VIT Mumbai) B.Tech Computer Engineering Programme Structure (R-2025, Academic Year 2025–26)** (`R-2025_VIT_CMPN_Autonomy-Program-Strcuture_BTech.pdf`, `https://vit.edu.in/wp-content/uploads/2026/09/R-2025_VIT_CMPN_Autonomy-Program-Strcuture_BTech.pdf`, 64 pages, SHA-256 `0a0681ea514b3cf798f6d24247599f56a8b46ed98ae6621f0671b14dd2aa5f8f`).
+- **Impact & Test Coverage:** All PDF validation, page-number preservation, and table-alignment checks are covered by `T01–T03` in `tests/test_acceptance.py`.
 
-## D02: Exact Vector Backend (M1)
-- **Context:** Section 04 permits exact NumPy dot products over normalized 384-dimensional MiniLM vectors instead of a native vector database for a single syllabus.
-- **Decision:** Implemented exact `float32` matrix-vector dot products (`vectors @ query_vec`) persisted as `vectors.npy` (`allow_pickle=False`), paired with `BM25Okapi` (`k1=1.5`, `b=0.75`) over saved tokens.
-- **Impact & Test Coverage:** Zero native vector-DB build issues on Windows 11 CPU; deterministic tie-breaking verified in `T05` and `T06`.
+## D02: Geometric Merged-Header Table Extraction (Phase 1–2)
+- **Context:** Profiling all 64 pages of the VIT R-2025 PDF revealed 49 tables across 41 pages with 3–5 row merged headers (`Offered in > Fall/Spring/Summer/Winter`, `Hours Per Week > Theory/Practical/Tutorial`, `Assessment Guidelines (Marks) > Total ISA/MSE/ESE/Total Marks`) and `"To be continued…"` multi-page continuations (Pages 20–27). Naive string-grid extraction caused column misalignment.
+- **Decision:** Upgraded `campuslens/source.py` (`EXTRACTION_VERSION = "2.0.0"`) to partition header vs. data rows and map every data cell to its composite header column via horizontal bounding-box (`x0, x1`) overlap, with header inheritance across `"To be continued"` page boundaries.
+- **Impact & Test Coverage:** Preserves exact column alignment, units, and course codes without hardcoding VIT-specific schemas; covered by `T03` in `tests/test_acceptance.py`.
 
-## D03: University Evidence Coverage & Missing-Value Discipline (M5)
+## D03: Exact Vector Backend & Deterministic Calculations (Phase 2–3)
+- **Context:** Section 04 permits exact NumPy dot products over normalized 384-dimensional MiniLM vectors for a single syllabus.
+- **Decision:** Persisted exact `float32` vectors (`vectors.npy`, `allow_pickle=False`) paired with `BM25Okapi` (`k1=1.5`, `b=0.75`), and attached `structured_row` metadata to `table_row` chunks so `campuslens/answer.py` can compute deterministic credit sums/counts over retrieved rows.
+- **Impact & Test Coverage:** Zero native vector-DB build issues on Windows 11 CPU; deterministic tie-breaking and validation verified in `T05–T07`.
+
+## D04: University Evidence Coverage & Missing-Value Discipline (M5)
 - **Context:** Section 13–15 requires 25 UGC-listed State Private Universities, distinguishing verified zero from missing evidence, and excluding rows with coverage `C < 80` from the final 25 ranking until researched.
-- **Decision:** Populated `inputs/universities/institutions.csv` with 25 verified UGC-listed State Private Universities and recorded only directly verified public evidence in `inputs/universities/evidence.csv` (leaving unverified features blank rather than guessing). Consequently, `universities.xlsx` exports as `DRAFT` until the remaining feature evidence is verified to `C >= 80` across all 25 institutions.
+- **Decision:** Populated `inputs/universities/institutions.csv` with 25 verified UGC-listed State Private Universities and recorded only directly verified public evidence in `inputs/universities/evidence.csv` (leaving unverified features blank). `release/universities.xlsx` exports as `DRAFT` until remaining feature evidence reaches `C >= 80`.
 - **Impact & Test Coverage:** Missing-value handling, coverage threshold `>= 80`, bounds `[P, P + 100 - C]`, and weight sensitivity are verified in `T16` and `T17`.

@@ -215,16 +215,17 @@ def build_chunks_for_pages(
 
         # 1. Table chunks: preserve headers + units + row alignment
         for t in tables:
+            prefix = f"[Page {pdf_page}] {page_heading}\n" if page_heading else f"[Page {pdf_page}]\n"
             headers = t.get("headers", [])
-            header_line = " | ".join(h for h in headers if h)
-            prefix = f"[Page {pdf_page}] {page_heading} | Table: {header_line}\n" if header_line else f"[Page {pdf_page}] {page_heading}\n"
             for r_idx, row in enumerate(t.get("rows", [])):
                 row_pairs = []
+                structured_row: dict[str, str] = {}
                 for c_idx, val in enumerate(row):
                     if not val:
                         continue
                     col_name = headers[c_idx] if c_idx < len(headers) and headers[c_idx] else f"Col{c_idx+1}"
                     row_pairs.append(f"{col_name}: {val}")
+                    structured_row[col_name] = val
                 row_text = " | ".join(row_pairs) if row_pairs else " | ".join(row)
                 if not row_text.strip():
                     continue
@@ -248,6 +249,7 @@ def build_chunks_for_pages(
                             "type": "table_row",
                             "table_index": t.get("table_index"),
                             "row_index": r_idx,
+                            "structured_row": structured_row,
                         }
                     )
                     span_idx += 1

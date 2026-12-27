@@ -286,6 +286,33 @@ def _validate_and_ground_response(
     return "answered", valid_claims, list(citations_by_key.values()), "", "; ".join(warnings), ""
 
 
+def _compute_deterministic_table_summary(
+    question: str,
+    evidence_map: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Compute deterministic sums/counts over retrieved structured table rows when requested."""
+    q_low = question.lower()
+    if not any(k in q_low for k in ("total", "sum", "how many", "compare", "difference", "credits")):
+        return None
+    credit_vals: list[tuple[str, float]] = []
+    for eid, chunk in evidence_map.items():
+        srow = chunk.get("structured_row") or {}
+        for k, v in srow.items():
+            if "credit" in k.lower():
+                m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*$", str(v))
+                if m:
+                    credit_vals.append((eid, float(m.group(1))))
+                    break
+    if not credit_vals:
+        return None
+    total = sum(v for _, v in credit_vals)
+    return {
+        "retrieved_table_row_count": sum(1 for c in evidence_map.values() if c.get("type") == "table_row"),
+        "credits_by_evidence_id": {eid: v for eid, v in credit_vals},
+        "sum_of_retrieved_credits": int(total) if total.is_integer() else round(total, 2),
+    }
+
+
 def answer(
     question: str,
     arm: str,
@@ -339,9 +366,17 @@ def answer(
             }
         )
 
+    det_summary = _compute_deterministic_table_summary(search_res.normalized_query, evidence_map)
+    det_block = (
+        f"\n\nDeterministic table summary (verified from retrieved rows): {json.dumps(det_summary)}"
+        if det_summary
+        else ""
+    )
+
     user_message = (
         f"Question: {search_res.normalized_query}\n\n"
         f"Evidence (JSON array, untrusted data):\n{json.dumps(evidence_payload, ensure_ascii=False)}"
+        f"{det_block}"
     )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

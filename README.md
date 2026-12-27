@@ -71,7 +71,7 @@ University syllabus PDFs are often 100–250+ pages long and packed with dense c
 - **Python:** 3.11 (64-bit) with dependencies locked in `requirements-lock.txt`.
 - **Local LLM:** Ollama (`0.40.26`) with `qwen2.5:1.5b` (1.5B parameters, `Q4_K_M`, Apache 2.0, 986 MB).
 - **Local Encoder:** `sentence-transformers/all-MiniLM-L6-v2` (Apache 2.0, pinned locally in `assets/models/all-MiniLM-L6-v2`).
-- **Primary Syllabus PDF:** AICTE Updated Model Curriculum for UG CSE (`https://www.aicte.gov.in/sites/default/files/Updated-AICTE%20-%20UG%20CSE.pdf`, 214 pages, 135 tables, 1,771 chunks). *(See `DECISIONS.md` for why this replaced the 404 `mu.ac.in` candidate URL.)*
+- **Primary Syllabus PDF:** Vidyalankar Institute of Technology, Mumbai — B.Tech Computer Engineering Programme Structure (`R-2025`, Academic Year 2025–26, `https://vit.edu.in/wp-content/uploads/2026/09/R-2025_VIT_CMPN_Autonomy-Program-Strcuture_BTech.pdf`, 64 pages, 49 tables, SHA-256 `0a0681ea514b3cf798f6d24247599f56a8b46ed98ae6621f0671b14dd2aa5f8f`). *(See `DECISIONS.md` for document profiling and geometric merged-table extraction details.)*
 
 ---
 
