@@ -1,4 +1,4 @@
-# CampusLens AI — Online Setup Script (Windows 11 PowerShell)
+﻿# CampusLens AI — Online Setup Script (Windows 11 PowerShell)
 # Creates isolated Python 3.11 .venv, installs pinned packages, downloads all-MiniLM-L6-v2 locally,
 # checks Ollama + qwen2.5:1.5b, and validates assets/source.pdf.
 
@@ -23,7 +23,7 @@ Write-Host "Installing dependencies..."
 if (Test-Path "requirements-lock.txt") {
     & $VenvPip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-lock.txt
 } else {
-    & $VenvPip install --extra-index-url https://download.pytorch.org/whl/cpu torch pymupdf numpy sentence-transformers rank-bm25 requests streamlit psutil openpyxl pytest
+    & $VenvPip install --extra-index-url https://download.pytorch.org/whl/cpu torch pymupdf numpy sentence-transformers rank-bm25 requests gradio psutil openpyxl pytest
 }
 
 # 3. Pin local all-MiniLM-L6-v2 snapshot

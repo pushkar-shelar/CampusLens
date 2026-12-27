@@ -33,5 +33,5 @@ def enforce_offline_env() -> None:
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    os.environ["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
+    os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"

@@ -19,3 +19,8 @@
 - **Context:** Section 13–15 requires 25 UGC-listed State Private Universities, distinguishing verified zero from missing evidence, and excluding rows with coverage `C < 80` from the final 25 ranking until researched.
 - **Decision:** Populated `inputs/universities/institutions.csv` with 25 verified UGC-listed State Private Universities and recorded only directly verified public evidence in `inputs/universities/evidence.csv` (leaving unverified features blank). `release/universities.xlsx` exports as `DRAFT` until remaining feature evidence reaches `C >= 80`.
 - **Impact & Test Coverage:** Missing-value handling, coverage threshold `>= 80`, bounds `[P, P + 100 - C]`, and weight sensitivity are verified in `T16` and `T17`.
+
+## D05: Gradio UI Framework
+- **Context:** The initial guide suggested Streamlit, but the applicant requested Gradio for the interactive educational workspace.
+- **Decision:** Implemented `app.py` with `gradio.Blocks` bound strictly to `127.0.0.1:7860` (`GRADIO_ANALYTICS_ENABLED=False`), preserving the shared `answer()` service boundary, bounded PDF page image cache with PyMuPDF evidence highlighting, and the Evaluation & University Dashboard tab.
+- **Impact & Test Coverage:** Zero change to `campuslens/` core modules, CLI, or `pytest` acceptance tests; `run.ps1` and `setup.ps1` updated accordingly.

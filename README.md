@@ -43,7 +43,7 @@ University syllabus PDFs are often 100–250+ pages long and packed with dense c
            │                  Strict JSON schema + verbatim quote + number/code grounding
            ▼
      Shared Service: answer(question, arm, index, runtime)
-        ├──► [app.py]              (Streamlit UI + local PyMuPDF page renderer)
+        ├──► [app.py]              (Gradio UI + local PyMuPDF page highlighter)
         ├──► [campuslens/cli.py]   (doctor, ingest, ask, evaluate, report, universities)
         └──► [campuslens/measure.py] & [campuslens/reports.py] (100ms RSS + Excel export)
 ```
@@ -52,7 +52,7 @@ University syllabus PDFs are often 100–250+ pages long and packed with dense c
 
 | Path | Purpose |
 |---|---|
-| `app.py` | Streamlit UI (Starting, Ready, Working, Answered, Insufficient/Clarify, Error states + local PDF page inspector). |
+| `app.py` | Gradio UI (Starting, Ready, Working, Answered, Insufficient/Clarify, Error states + local PDF page highlighter). |
 | `campuslens/source.py` | PDF validation, 1-based page extraction, repeated margin boilerplate removal, and aligned table extraction. |
 | `campuslens/index.py` | MiniLM tokenizer-bounded chunking, deterministic `chunk_id` hashing, `.npy` vector storage, BM25 token persistence, and atomic temp-dir swap. |
 | `campuslens/search.py` | Arm A (dense) and Arm B (hybrid RRF) ranking, deterministic tie-breaking, span deduplication, and token-budget packing. |
@@ -93,7 +93,7 @@ This creates `.venv` (Python 3.11), installs locked CPU dependencies, downloads 
 ```powershell
 .\run.ps1
 ```
-`run.ps1` sets `HF_HUB_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`, `TRANSFORMERS_OFFLINE=1`, `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`, and `OLLAMA_NO_CLOUD=1`, runs `python -m campuslens doctor`, and starts Streamlit at `http://127.0.0.1:8501`.
+`run.ps1` sets `HF_HUB_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`, `TRANSFORMERS_OFFLINE=1`, `GRADIO_ANALYTICS_ENABLED=False`, and `OLLAMA_NO_CLOUD=1`, runs `python -m campuslens doctor`, and starts the Gradio UI at `http://127.0.0.1:7860`.
 
 #### 4. CLI Quick Reference
 ```powershell
@@ -130,5 +130,5 @@ This creates `.venv` (Python 3.11), installs locked CPU dependencies, downloads 
 
 ### Licences
 - `qwen2.5:1.5b` & `all-MiniLM-L6-v2`: Apache 2.0
-- `PyMuPDF`: AGPL-3.0 (or commercial); `numpy`, `rank-bm25`, `requests`, `streamlit`, `psutil`, `openpyxl`, `pytest`: OSS (MIT/BSD/Apache-2.0)
+- `PyMuPDF`: AGPL-3.0 (or commercial); `numpy`, `rank-bm25`, `requests`, `gradio`, `psutil`, `openpyxl`, `pytest`: OSS (MIT/BSD/Apache-2.0)
 - Syllabus PDF: Public AICTE Model Curriculum (`aicte.gov.in`)

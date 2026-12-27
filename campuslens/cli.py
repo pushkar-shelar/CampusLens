@@ -40,7 +40,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     required_pkgs = [
         "fitz", "numpy", "sentence_transformers", "rank_bm25",
-        "requests", "streamlit", "psutil", "openpyxl", "pytest", "torch",
+        "requests", "gradio", "psutil", "openpyxl", "pytest", "torch",
     ]
     missing_pkgs = []
     for pkg in required_pkgs:
