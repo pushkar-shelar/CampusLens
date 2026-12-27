@@ -1,4 +1,4 @@
-﻿# CampusLens AI — Online Setup Script (Windows 11 PowerShell)
+# CampusLens AI — Online Setup Script (Windows 11 PowerShell)
 # Creates isolated Python 3.11 .venv, installs pinned packages, downloads all-MiniLM-L6-v2 locally,
 # checks Ollama + qwen2.5:1.5b, and validates assets/source.pdf.
 

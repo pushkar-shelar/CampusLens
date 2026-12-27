@@ -6,7 +6,7 @@
       "temperature": 0,
       "seed": 42,
       "num_ctx": 4096,
-      "num_predict": 320
+      "num_predict": 1024
     },
     "deadline_s": 90,
     "stream": false,

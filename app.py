@@ -264,7 +264,10 @@ def on_ask(question: str, arm_label: str) -> tuple[Any, ...]:
         )
 
     if res.status == "insufficient":
-        msg = f"**Question:** {trimmed}\n\nI couldn't verify that in this syllabus. Try narrowing your query with a specific course code or semester."
+        if res.error_code == "VALIDATION_SUPPRESSED":
+            msg = f"**Question:** {trimmed}\n\nThe model produced a candidate answer, but its citations could not be verified verbatim against the syllabus (`{res.warning}`). Try a more specific course code or semester."
+        else:
+            msg = f"**Question:** {trimmed}\n\nI couldn't verify that in this syllabus. Try narrowing your query with a specific course code or semester."
         return msg, gr.update(choices=[], value=None, visible=False), "No supporting page references shown.", None, "", metrics_md, diag, res.to_dict()
 
     if res.status == "clarify":

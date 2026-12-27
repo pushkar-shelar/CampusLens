@@ -1,4 +1,4 @@
-﻿# CampusLens AI — Offline Startup Script (Windows 11 PowerShell)
+# CampusLens AI — Offline Startup Script (Windows 11 PowerShell)
 # Enforces offline HuggingFace/Transformers flags, disables telemetry,
 # and verifies OLLAMA_NO_CLOUD=1 on loopback before launching Gradio.
 
