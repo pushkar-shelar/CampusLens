@@ -9,7 +9,7 @@
       "num_predict": -1
     },
     "stall_timeout_s": 45,
-    "deadline_s": null,
+    "deadline_s": 180,
     "stream": true,
     "format": "json"
   },

@@ -60,7 +60,7 @@ class RuntimeConfig:
     num_ctx: int | None = None  # None = dynamic from model + available RAM
     num_predict: int = -1       # -1 = natural completion without artificial token cutoff
     stall_timeout_s: float = 45.0
-    deadline_s: float | None = None
+    deadline_s: float | None = 180.0
     connect_timeout_s: float = 3.0
     candidate_depth: int | None = None  # None = adaptive depth
     context_limit: int | None = None    # None = adaptive packing
