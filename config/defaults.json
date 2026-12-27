@@ -1,0 +1,63 @@
+{
+  "generator": {
+    "model": "qwen2.5:1.5b",
+    "url": "http://127.0.0.1:11434/api/chat",
+    "options": {
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 4096,
+      "num_predict": 320
+    },
+    "deadline_s": 90,
+    "stream": false,
+    "format": "json"
+  },
+  "encoder": {
+    "id": "sentence-transformers/all-MiniLM-L6-v2",
+    "local_only": true,
+    "target_tokens": 192,
+    "overlap": 32,
+    "max_tokens": 240,
+    "normalize": true
+  },
+  "retrieval": {
+    "A": "dense",
+    "B": "hybrid",
+    "k1": 1.5,
+    "b": 0.75,
+    "rrf_k": 60,
+    "candidate_depth": 20,
+    "context_limit": 5
+  },
+  "evaluation": {
+    "sample_ms": 100,
+    "counts": {
+      "easy": 10,
+      "hard": 10,
+      "absent": 5
+    }
+  },
+  "university": {
+    "weights": {
+      "AI": 15,
+      "ENG": 15,
+      "RES": 15,
+      "INF": 15,
+      "IND": 10,
+      "ENR": 10,
+      "INN": 10,
+      "FIT": 10
+    },
+    "sensitivity": {
+      "AI": 15,
+      "ENG": 10,
+      "RES": 15,
+      "INF": 15,
+      "IND": 10,
+      "ENR": 5,
+      "INN": 10,
+      "FIT": 20
+    },
+    "min_coverage": 80
+  }
+}

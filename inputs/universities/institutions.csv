@@ -1,0 +1,26 @@
+institution_id,legal_name,state,campus,official_site,ugc_url,checked_on,eligibility,inclusion_rationale
+U01,Shiv Nadar University,Uttar Pradesh,Greater Noida,https://snu.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (UP Act) with School of Engineering
+U02,Bennett University,Uttar Pradesh,Greater Noida,https://www.bennett.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (UP Act) with School of Computer Science & AI
+U03,Plaksha University,Punjab,Mohali,https://plaksha.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Punjab Act) focused on CS & AI engineering
+U04,Ashoka University,Haryana,Sonipat,https://www.ashoka.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Haryana Act) with CS & AI undergraduate programme
+U05,O.P. Jindal Global University,Haryana,Sonipat,https://jgu.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Haryana Act)
+U06,Dr. Vishwanath Karad MIT World Peace University,Maharashtra,Pune,https://mitwpu.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Maharashtra Act) with engineering & AI programmes
+U07,Nirma University,Gujarat,Ahmedabad,https://nirmauni.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Gujarat Act) with Institute of Technology
+U08,Pandit Deendayal Energy University,Gujarat,Gandhinagar,https://www.pdeu.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Gujarat Act) with School of Technology
+U09,Ahmedabad University,Gujarat,Ahmedabad,https://www.ahduni.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Gujarat Act) with School of Engineering and Applied Science
+U10,FLAME University,Maharashtra,Pune,https://www.flame.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Maharashtra Act) with CS & AI analytics
+U11,Lovely Professional University,Punjab,Phagwara,https://www.lpu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Punjab Act) with large-scale AI & engineering
+U12,Chandigarh University,Punjab,Gharuan (Mohali),https://www.cuchd.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Punjab Act) with AI & engineering specializations
+U13,UPES,Uttarakhand,Dehradun,https://www.upes.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Uttarakhand Act) with School of Computer Science
+U14,Amity University Uttar Pradesh,Uttar Pradesh,Noida,https://www.amity.edu,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (UP Act) with B.Tech AI & CSE
+U15,Manipal University Jaipur,Rajasthan,Jaipur,https://jaipur.manipal.edu,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Rajasthan Act) with Faculty of Engineering
+U16,SRM University-AP,Andhra Pradesh,Amaravati,https://srmap.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (AP Act) with School of Engineering & Sciences
+U17,VIT-AP University,Andhra Pradesh,Amaravati,https://vitap.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (AP Act) with School of Computer Science & Engineering
+U18,VIT Bhopal University,Madhya Pradesh,Sehore,https://vitbhopal.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (MP Act) with AI & ML programmes
+U19,Mahindra University,Telangana,Hyderabad,https://www.mahindrauniversity.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Telangana Act) with B.Tech AI & Data Science
+U20,Sharda University,Uttar Pradesh,Greater Noida,https://www.sharda.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (UP Act) with School of Engineering & Technology
+U21,Galgotias University,Uttar Pradesh,Greater Noida,https://www.galgotiasuniversity.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (UP Act) with School of Computing Science
+U22,Chitkara University,Punjab,Rajpura,https://www.chitkara.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Punjab Act) with Chitkara University Institute of Engineering
+U23,Jaypee University of Information Technology,Himachal Pradesh,Waknaghat,https://www.juit.ac.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (HP Act) focused on IT & Computer Science
+U24,Krea University,Andhra Pradesh,Sri City,https://krea.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (AP Act) with CS & Data Science tracks
+U25,Azim Premji University,Karnataka,Bengaluru,https://azimpremjiuniversity.edu.in,https://www.ugc.gov.in/uni_portal.aspx,2026-12-27,eligible,State Private University (Karnataka Act) with B.Sc. sciences & data focus

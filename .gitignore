@@ -1,0 +1,24 @@
+# Python & environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local downloaded assets, models, and generated indexes
+assets/
+!assets/.gitkeep
+data/index/
+
+# Benchmark raw runs, private mappings, and logs
+runs/
+!runs/.gitkeep
+*.log
+
+# Private handoff docs, Word files, and agent artifacts (do not publish)
+*.docx
+*.doc
+START_HERE.md
+CampusLens_Build.md
+.gemini/
+.agent/

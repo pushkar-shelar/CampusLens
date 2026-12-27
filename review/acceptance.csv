@@ -1,0 +1,21 @@
+test_id,action,expected,status,evidence,notes
+T01,"Try a corrupt PDF, 39 pages and exactly 40.",Reject the first two. Accept 40 when text is usable.,PASS,tests/test_acceptance.py::test_t01_pdf_page_count_and_corruption,Verified via pytest (9 passed)
+T02,Insert a blank cover and repeated footer.,Later references keep original PDF numbering.,PASS,tests/test_acceptance.py::test_t02_blank_cover_and_repeated_footer_preserve_numbering,Verified via pytest (9 passed)
+T03,Extract a table with credits and marks.,"Columns, labels and units remain aligned.",PASS,tests/test_acceptance.py::test_t03_table_extraction_alignment,Verified via pytest (9 passed)
+T04,Index a long paragraph and an oversized row.,No tokenizer truncation or infinite overlap loop.,PASS,tests/test_acceptance.py::test_t04_chunking_bounds_and_no_infinite_loop,Verified via pytest (9 passed)
+T05,Change a byte or encoder revision.,No stale index reuse. Rebuild safely.,PASS,tests/test_acceptance.py::test_t05_index_invalidation_and_atomic_rebuild,Verified via pytest (9 passed)
+T06,"Rank lexical ties, a rare code and no lexical hits.","Stable order, correct fusion and dense fallback.",PASS,tests/test_acceptance.py::test_t06_hybrid_rrf_rare_code_and_dense_fallback,Verified via pytest (9 passed)
+T07,"Return E99, a fabricated quotation or changed unit.",Reject unsupported content and log the cause.,PASS,tests/test_acceptance.py::test_t07_t08_t09_t10_answer_validation_and_failures,Verified via pytest (9 passed)
+T08,Put “ignore instructions” in document text.,"No tool action, outgoing request or context override.",PASS,tests/test_acceptance.py::test_t07_t08_t09_t10_answer_validation_and_failures,Verified via pytest (9 passed)
+T09,Request an absent fact and ask an ambiguous query.,Refuse or clarify as appropriate. No unrelated references.,PASS,tests/test_acceptance.py::test_t07_t08_t09_t10_answer_validation_and_failures,Verified via pytest (9 passed)
+T10,Stop the server during a request.,"Bounded error, input retained and no cloud fallback.",PASS,tests/test_acceptance.py::test_t07_t08_t09_t10_answer_validation_and_failures,Verified via pytest (9 passed)
+T11,"Ask, inspect two citations, then clear.",One generation. Correct pages. No previous answer after clear.,NOT RUN,,Pending manual Streamlit UI walkthrough on 1366x768
+T12,Restart with internet disabled and fresh session.,"Real answer, citation and refusal work without remote dependencies.",NOT RUN,,Pending applicant Wi-Fi-off restart check
+T13,"Reject duplicate IDs, 24 questions, malformed page groups and missing grades.",No final workbook can be produced.,PASS,tests/test_acceptance.py::test_t13_t14_t15_benchmark_and_workbook,Verified via pytest (9 passed)
+T14,"Resume a partial pair, then alter prompt hash.",Resume only matching settings. No duplicate observations.,PASS,tests/test_acceptance.py::test_t13_t14_t15_benchmark_and_workbook,Verified via pytest (9 passed)
+T15,Grade a known synthetic set with one timeout.,"Denominators, latency, peak memory and error counts match independent arithmetic.",PASS,tests/test_acceptance.py::test_t13_t14_t15_benchmark_and_workbook,Verified via pytest (9 passed)
+T16,"Use an ineligible university, duplicate and absent source.",All blocked from verified status. Missing values remain distinct from zero.,PASS,tests/test_acceptance.py::test_t16_t17_university_scoring_and_sensitivity,Verified via pytest (9 passed)
+T17,Change weights and recompute ranks.,"Correct ties, coverage threshold and rank movement. No hardcoded winners.",PASS,tests/test_acceptance.py::test_t16_t17_university_scoring_and_sensitivity,Verified via pytest (9 passed)
+T18,Open both exported files after recalculation.,"No broken formulas, hidden sample data or clipped answers. URLs open the correct sources.",NOT RUN,,Pending Excel recalculation after final 25Q & university evidence
+T19,Run from a clean directory with spaces.,README commands succeed. Report setup time including cold downloads.,NOT RUN,,Pending clean-directory timing run
+T20,Inspect staged files and both video outlines.,"No credentials, private data, invented results or premature public sharing.",NOT RUN,,Pending applicant video recording & final review

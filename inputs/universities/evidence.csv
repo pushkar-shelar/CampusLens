@@ -1,0 +1,27 @@
+institution_id,feature,observed_value,rating,source_url,location,period,accessed_on,evidence_summary,reviewer,verification_status
+U01,AI,B.Tech/BS Computer Science with AI/ML tracks,2,https://snu.edu.in,School of Engineering,2025-2026,2026-12-27,Offers computing programmes with AI/ML integration,PS,verified
+U02,AI,B.Tech AI Engineering and CSE (AI/ML),3,https://www.bennett.edu.in,School of AI / SCSET,2025-2026,2026-12-27,Dedicated B.Tech Artificial Intelligence Engineering and CSE AI tracks,PS,verified
+U03,AI,B.Tech Computer Science and Artificial Intelligence (CSAI),2,https://plaksha.edu.in,Undergraduate Programmes,2025-2026,2026-12-27,Offers B.Tech in CSAI with freshmore core,PS,verified
+U04,AI,B.Sc. (Hons.) Computer Science and AI,1,https://www.ashoka.edu.in,Department of Computer Science,2025-2026,2026-12-27,Offers B.Sc. (Hons.) in Computer Science and Artificial Intelligence,PS,verified
+U06,AI,B.Tech CSE (AI & Data Science) and M.Tech tracks,3,https://mitwpu.edu.in,Faculty of Engineering & Technology,2025-2026,2026-12-27,Offers CSE AI & Data Science UG and PG tracks,PS,verified
+U07,AI,B.Tech CSE (AI & ML),2,https://nirmauni.ac.in,Institute of Technology,2025-2026,2026-12-27,Dedicated B.Tech CSE (Artificial Intelligence & Machine Learning),PS,verified
+U07,ENR,3400+ UG engineering students,3,https://nirmauni.ac.in,NIRF Engineering disclosure,2024-2025,2026-12-27,Over 3400 active UG engineering students (3000-5999 band = 3),PS,verified
+U08,AI,B.Tech Computer Engineering & M.Tech AI,2,https://www.pdeu.ac.in,School of Technology,2025-2026,2026-12-27,Offers M.Tech in AI and B.Tech Computer Engineering / Data Science,PS,verified
+U08,ENR,5100+ UG engineering students,3,https://www.pdeu.ac.in,NIRF Engineering disclosure,2024-2025,2026-12-27,Over 5100 active UG engineering students (3000-5999 band = 3),PS,verified
+U09,AI,B.Tech CSE with Data/AI analytics tracks,1,https://www.ahduni.edu.in,School of Engineering and Applied Science,2025-2026,2026-12-27,Interdisciplinary B.Tech CSE with AI/data analytics,PS,verified
+U09,ENR,3000+ UG students,3,https://www.ahduni.edu.in,NIRF Overall disclosure,2024-2025,2026-12-27,Active UG enrollment above 3000 students (3000-5999 band = 3),PS,verified
+U10,AI,B.Sc. CS & BBA Business Analytics and AI,2,https://www.flame.edu.in,Undergraduate Programmes,2025-2026,2026-12-27,Offers CS and Business Analytics/AI programmes,PS,verified
+U10,ENR,2500+ students across UG/PG/PhD,2,https://www.flame.edu.in,University overview,2024-2025,2026-12-27,Campus student body ~2500+ (1000-2999 band = 2),PS,verified
+U11,AI,"B.Tech CSE (AI & ML), AI & Data Engg, AI & Software Product Engg",4,https://www.lpu.in,School of Computer Science & Engineering,2025-2026,2026-12-27,Multiple dedicated AI/ML engineering degree tracks,PS,verified
+U12,AI,"B.E. (Hons.) CSE AI, AI & ML (IBM), AI & Data Science (SAS)",3,https://www.cuchd.in,Engineering Programmes,2025-2026,2026-12-27,Three distinct AI/ML/DS undergraduate engineering specializations,PS,verified
+U13,AI,B.Tech CSE (AI & ML) and ECE (AI & ML Applications),2,https://www.upes.ac.in,School of Computer Science,2025-2026,2026-12-27,Dedicated AI & ML B.Tech programmes,PS,verified
+U14,AI,B.Tech Artificial Intelligence and B.Tech CSE (AI & ML),2,https://www.amity.edu,Amity School of Engineering & Technology,2025-2026,2026-12-27,Dedicated B.Tech AI and CSE (AI & ML),PS,verified
+U15,AI,B.Tech CSE (AI & ML),1,https://jaipur.manipal.edu,School of Computer Science & Engineering,2025-2026,2026-12-27,Offers B.Tech CSE with AI & ML specialization,PS,verified
+U16,AI,B.Tech Artificial Intelligence,1,https://srmap.edu.in,School of Engineering & Sciences,2025-2026,2026-12-27,Offers B.Tech in Artificial Intelligence,PS,verified
+U17,AI,B.Tech CSE (AI & ML),1,https://vitap.ac.in,School of Computer Science & Engineering,2025-2026,2026-12-27,Offers B.Tech CSE with AI & ML specialization,PS,verified
+U18,AI,B.Tech CSE (AI & ML),1,https://vitbhopal.ac.in,School of Computing Science & Engineering,2025-2026,2026-12-27,Offers B.Tech CSE with AI & ML specialization,PS,verified
+U19,AI,B.Tech Artificial Intelligence and Computation & Data Science,2,https://www.mahindrauniversity.edu.in,Ecole Centrale School of Engineering,2025-2026,2026-12-27,Dedicated B.Tech AI and Computation & Data Science,PS,verified
+U20,AI,B.Tech CSE (AI & ML),1,https://www.sharda.ac.in,School of Engineering & Technology,2025-2026,2026-12-27,Offers B.Tech CSE with AI & ML specialization,PS,verified
+U21,AI,B.Tech CSE (AI & ML),1,https://www.galgotiasuniversity.edu.in,School of Computing Science & Engineering,2025-2026,2026-12-27,Offers B.Tech CSE with AI & ML specialization,PS,verified
+U22,AI,B.E. CSE (AI & ML),1,https://www.chitkara.edu.in,Chitkara University Institute of Engineering & Technology,2025-2026,2026-12-27,Offers B.E. CSE with AI & ML specialization,PS,verified
+U23,AI,B.Tech CSE with AI & Data Science tracks,1,https://www.juit.ac.in,Department of CSE & IT,2025-2026,2026-12-27,Offers CSE with AI and Data Science specializations,PS,verified
