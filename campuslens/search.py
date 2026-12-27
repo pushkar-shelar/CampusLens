@@ -225,6 +225,14 @@ def retrieve(
                     agg_bm25[cid] = sc
             if lexical_ids:
                 fused_ids, rrf_map = reciprocal_rank_fusion(dense_ids, lexical_ids, rrf_k=rrf_k)
+                # Boost chunks that contain an exact alphanumeric course code from the query
+                q_codes = [c.lower() for c in re.findall(r"\b[A-Z]{2,6}[-_]?\d{2,5}[A-Z]?\b", sq)]
+                if q_codes:
+                    for cid in fused_ids:
+                        ext_low = index.chunk_by_id[cid]["original_extract"].lower()
+                        if any(code in ext_low for code in q_codes):
+                            rrf_map[cid] = rrf_map.get(cid, 0.0) + 0.05
+                    fused_ids = sorted(fused_ids, key=lambda c: (-rrf_map[c], c))
                 for cid, sc in rrf_map.items():
                     agg_rrf[cid] = max(agg_rrf.get(cid, 0.0), sc)
                 per_sub_ranked.append(fused_ids)
@@ -262,11 +270,11 @@ def retrieve(
                             expansion_candidates.append(nb_id)
                             seen_ranked.add(nb_id)
 
-    # Dynamic token-aware packing
-    # Default evidence token budget if not explicitly supplied: ~4500 tokens (~18,000 chars)
-    tok_budget = evidence_token_budget if (evidence_token_budget and evidence_token_budget > 0) else 4500
+    # Dynamic token-aware packing: keep context focused so small local LLMs don't drown in noise
+    tok_budget = evidence_token_budget if (evidence_token_budget and evidence_token_budget > 0) else 2400
     char_budget = context_char_budget if (context_char_budget and context_char_budget > 0) else tok_budget * 4
-    max_passages = context_limit if (context_limit and context_limit > 0) else (25 if complexity == "complex" else 15)
+    default_limit = 8 if complexity == "simple" else (10 if complexity == "moderate" else 12)
+    max_passages = context_limit if (context_limit and context_limit > 0) else default_limit
 
     seen_spans: set[tuple[int, str]] = set()
     included_ids: list[str] = []

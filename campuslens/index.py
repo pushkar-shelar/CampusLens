@@ -40,20 +40,20 @@ class EncoderProtocol(Protocol):
 
 
 def tokenize_for_bm25(text: str) -> list[str]:
-    """Tokenize text for BM25, preserving both whole course codes and their alphanumeric parts."""
+    """Tokenize text for BM25, preserving decimals (e.g. 0.5), whole course codes, and parts."""
     norm = normalize_text(text).lower()
-    raw_tokens = re.findall(r"[a-z0-9]+(?:[-_/][a-z0-9]+)*", norm)
+    raw_tokens = re.findall(r"[a-z0-9]+(?:[._/-][a-z0-9]+)*", norm)
     tokens: list[str] = []
     for tok in raw_tokens:
         tokens.append(tok)
-        # Split hyphen/slash/underscore codes AND letter-digit boundaries (e.g. csc501 -> csc, 501)
+        # Split hyphen/slash/underscore codes (keep decimal numbers like 0.5 intact as well)
         parts = re.split(r"[-_/]", tok)
         if len(parts) > 1:
             for p in parts:
                 if p and p != tok:
                     tokens.append(p)
         for p in parts:
-            subparts = re.findall(r"[a-z]+|\d+", p)
+            subparts = re.findall(r"[a-z]+|\d+(?:\.\d+)?", p)
             if len(subparts) > 1:
                 for sp in subparts:
                     if sp != tok and sp not in parts:
@@ -185,14 +185,23 @@ def _make_chunk_id(doc_id: str, pdf_page: int, span_idx: int, extract: str) -> s
 
 
 def _detect_heading_from_blocks(blocks: list[dict[str, Any]]) -> str:
-    """Best-effort verified heading extraction from early non-table lines on a page."""
+    """Extract informative section/semester headings, skipping bare 'Page N' lines."""
+    collected: list[str] = []
     for b in blocks:
         if b.get("in_table"):
             continue
-        first_line = normalize_text(b.get("raw_text", "").split("\n")[0])
-        if 4 <= len(first_line) <= 100:
-            return first_line
-    return ""
+        for raw_line in b.get("raw_text", "").split("\n"):
+            line = normalize_text(raw_line)
+            if not line or len(line) < 4 or len(line) > 110:
+                continue
+            if re.match(r"^page\s+\d+$", line.lower()):
+                continue
+            if line.startswith("*") or line.startswith("$") or line.startswith("#"):
+                continue
+            collected.append(line)
+            if len(collected) >= 3 or sum(len(x) for x in collected) >= 140:
+                return " | ".join(collected)
+    return " | ".join(collected)
 
 
 def build_chunks_for_pages(

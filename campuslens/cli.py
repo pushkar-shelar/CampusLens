@@ -259,6 +259,73 @@ def cmd_universities(args: argparse.Namespace) -> int:
         return 1
 
 
+def cmd_diagnose(args: argparse.Namespace) -> int:
+    """Run a single question with full diagnostic trace saved to diagnostics/query_traces/."""
+    enforce_offline_env()
+    cfg = load_config()
+    index_dir = resolve_project_path(args.index_dir)
+
+    try:
+        idx = load_index(index_dir)
+    except CampusIndexError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    from campuslens.index import tokenize_for_bm25
+    from campuslens.measure import RssSampler
+
+    encoder = load_local_encoder(_default_encoder_path(cfg), local_only=cfg["encoder"]["local_only"])
+    runtime = RuntimeConfig(
+        model=cfg["generator"]["model"],
+        url=cfg["generator"]["url"],
+        temperature=cfg["generator"]["options"]["temperature"],
+        seed=cfg["generator"]["options"]["seed"],
+        num_ctx=cfg["generator"]["options"].get("num_ctx"),
+        num_predict=cfg["generator"]["options"]["num_predict"],
+        stall_timeout_s=cfg["generator"].get("stall_timeout_s", 45),
+        deadline_s=cfg["generator"].get("deadline_s"),
+        candidate_depth=cfg["retrieval"].get("candidate_depth"),
+        context_limit=cfg["retrieval"].get("context_limit"),
+        rrf_k=cfg["retrieval"]["rrf_k"],
+        max_query_tokens=cfg["encoder"]["max_tokens"],
+        encoder=encoder,
+    )
+    sampler = RssSampler(sample_ms=100)
+    sampler.start()
+    res = answer(args.question, args.arm, idx, runtime)
+    idle_rss, peak_rss, rss_scope = sampler.stop()
+
+    trace = {
+        "request_id": res.request_id,
+        "question": args.question,
+        "query_tokens": tokenize_for_bm25(args.question),
+        "arm": args.arm.upper(),
+        "status": res.status,
+        "claims": res.claims,
+        "citations": res.citations,
+        "retrieved_ids": res.retrieved_ids,
+        "included_ids": res.included_ids,
+        "dropped_ids": res.dropped_ids,
+        "included_pages": [idx.chunk_by_id[c]["pdf_page"] for c in res.included_ids],
+        "resource_allocation": res.resource_allocation,
+        "completeness": res.completeness,
+        "duration_ms": res.duration_ms,
+        "idle_rss_mib": round(idle_rss / 1_048_576, 2),
+        "peak_rss_mib": round(peak_rss / 1_048_576, 2),
+        "rss_scope": rss_scope,
+        "model_stop_reason": res.model_stop_reason,
+        "warning": res.warning,
+        "error_code": res.error_code,
+    }
+    trace_dir = resolve_project_path("diagnostics/query_traces")
+    trace_dir.mkdir(parents=True, exist_ok=True)
+    trace_file = trace_dir / f"{res.request_id}.json"
+    trace_file.write_text(json.dumps(trace, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(trace, indent=2, ensure_ascii=False))
+    print(f"\nSaved trace: {trace_file}")
+    return 0 if res.status != "error" else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m campuslens", description="CampusLens AI CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -281,6 +348,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--arm", choices=["A", "B", "a", "b"], default="B", help="Retrieval arm (A=dense, B=hybrid)")
     p_ask.add_argument("--index-dir", default="data/index", help="Index directory")
     p_ask.set_defaults(func=cmd_ask)
+
+    p_diag = sub.add_parser("diagnose", help="Run a question and save a full diagnostic trace JSON")
+    p_diag.add_argument("--question", required=True, help="Question text")
+    p_diag.add_argument("--arm", choices=["A", "B", "a", "b"], default="B", help="Retrieval arm (A=dense, B=hybrid)")
+    p_diag.add_argument("--index-dir", default="data/index", help="Index directory")
+    p_diag.set_defaults(func=cmd_diagnose)
 
     p_eval = sub.add_parser("evaluate", help="Run or resume a 25-question A/B benchmark pair")
     p_eval.add_argument("--questions", default="inputs/questions.csv", help="Path to questions.csv")

@@ -10,9 +10,10 @@ assets/
 !assets/.gitkeep
 data/index/
 
-# Benchmark raw runs, private mappings, and logs
+# Benchmark raw runs, private mappings, diagnostics, and logs
 runs/
 !runs/.gitkeep
+diagnostics/
 *.log
 
 # Private handoff docs, Word files, and agent artifacts (do not publish)
