@@ -127,10 +127,10 @@ def retrieve(
     encoder: EncoderProtocol,
     *,
     candidate_depth: int = 20,
-    context_limit: int = 5,
+    context_limit: int = 15,
     rrf_k: int = 60,
     max_query_tokens: int = 240,
-    context_char_budget: int = 9000,
+    context_char_budget: int = 24000,
 ) -> SearchResult:
     """Retrieve and pack up to context_limit passages for Arm A (dense) or Arm B (hybrid)."""
     arm_upper = arm.strip().upper()

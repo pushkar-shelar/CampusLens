@@ -43,12 +43,12 @@ class RuntimeConfig:
     url: str = ALLOWED_CHAT_URL
     temperature: float = 0.0
     seed: int = 42
-    num_ctx: int = 4096
-    num_predict: int = 1024
-    deadline_s: float = 90.0
+    num_ctx: int = 8192
+    num_predict: int = -1
+    deadline_s: float = 120.0
     connect_timeout_s: float = 3.0
     candidate_depth: int = 20
-    context_limit: int = 5
+    context_limit: int = 15
     rrf_k: int = 60
     max_query_tokens: int = 240
     encoder: EncoderProtocol | None = None
@@ -348,6 +348,7 @@ def answer(
             context_limit=runtime.context_limit,
             rrf_k=runtime.rrf_k,
             max_query_tokens=runtime.max_query_tokens,
+            context_char_budget=24000,
         )
     except QueryValidationError as exc:
         return AnswerResult(

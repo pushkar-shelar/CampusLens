@@ -5,10 +5,10 @@
     "options": {
       "temperature": 0,
       "seed": 42,
-      "num_ctx": 4096,
-      "num_predict": 1024
+      "num_ctx": 8192,
+      "num_predict": -1
     },
-    "deadline_s": 90,
+    "deadline_s": 120,
     "stream": false,
     "format": "json"
   },
@@ -27,7 +27,7 @@
     "b": 0.75,
     "rrf_k": 60,
     "candidate_depth": 20,
-    "context_limit": 5
+    "context_limit": 15
   },
   "evaluation": {
     "sample_ms": 100,
